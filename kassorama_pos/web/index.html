@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kassorama POS</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navbar (shown when logged in) -->
+    <nav id="navbar" class="navbar hidden">
+      <div class="nav-left">
+        <button id="nav-brand-btn" class="brand-btn" type="button" title="Zur Kasse">Kassorama</button>
+        <span id="nav-register-badge" class="register-badge"></span>
+        <span id="nav-status-pill" class="status-pill online">
+          <span class="status-dot"></span>
+          <span id="nav-status-text">Online</span>
+        </span>
+        <button id="nav-sync-btn" class="nav-icon-btn" type="button" title="Mit Server synchronisieren">
+          &#x21bb; Sync
+        </button>
+      </div>
+
+      <div class="nav-right">
+        <button id="nav-transactions" class="nav-link" type="button">Transaktionen</button>
+        <button id="nav-cash-count" class="nav-link" type="button">Kassensturz</button>
+        <button id="nav-withdraw" class="nav-link" type="button">Bargeld Entnehmen</button>
+        <span class="nav-divider"></span>
+        <button id="nav-logout-btn" class="nav-icon-btn" type="button" title="Abmelden">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12 9l-3 3m0 0 3 3m-3-3h12.75" />
+          </svg>
+        </button>
+        <span id="nav-user-name" class="nav-user-name"></span>
+        <button id="nav-settings-btn" class="nav-icon-btn" type="button" title="Einstellungen">&#9881;</button>
+        <button id="nav-fullscreen-btn" class="nav-icon-btn" type="button" title="Vollbild umschalten (F11)">&#x26F6;</button>
+      </div>
+    </nav>
+
+    <!-- Prominent Offline Mode Banner -->
+    <div id="offline-banner" class="offline-banner hidden">
+      <span id="offline-banner-text">OFFLINE-MODUS — Server nicht erreichbar. Es werden die zuletzt gespeicherten Artikel verwendet.</span>
+      <button id="offline-retry-btn" type="button">Neu verbinden</button>
+    </div>
+
+    <!-- Flash Notifications -->
+    <div id="flash-container" class="flash-container"></div>
+
+    <!-- Main View Container -->
+    <main class="main-content">
+      <!-- 0. Startup Loading View -->
+      <section id="view-splash" class="view">
+        <div class="splash-screen">
+          <div class="splash-brand">Kassorama POS</div>
+          <div class="spinner"></div>
+          <div id="splash-message" class="text-muted fw-bold">Verbinde mit Server und lade Artikel...</div>
+        </div>
+      </section>
+
+      <!-- 1. First-run Setup View -->
+      <section id="view-setup" class="view hidden">
+        <div class="center-card-wrap">
+          <div class="center-card" style="width: 520px;">
+            <div style="text-align:center; margin-bottom: 20px;">
+              <div class="splash-brand" style="display:inline-block; font-size:24px; padding:6px 18px; margin-bottom:10px;">Kassorama POS</div>
+              <h2 style="font-size:22px; font-weight:800;">Ersteinrichtung</h2>
+              <p class="text-muted" style="font-size:13px; margin-top:4px;">Verbinden Sie diese Kasse mit dem Kassorama Server.</p>
+            </div>
+            <div id="setup-form-host"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. User Login View -->
+      <section id="view-login" class="view hidden">
+        <div class="login-view">
+          <div class="login-topbar">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span id="login-status-pill" class="status-pill online">
+                <span class="status-dot"></span>
+                <span id="login-status-text">Online</span>
+              </span>
+              <span id="login-register-label" style="font-weight:700; color:#4B5563; font-size:14px;"></span>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button id="login-sync-btn" class="btn btn-secondary" type="button">&#x21bb; Synchronisieren</button>
+              <button id="login-settings-btn" class="btn btn-secondary" type="button">&#9881; Einstellungen</button>
+              <button id="login-fullscreen-btn" class="btn btn-secondary" type="button" title="Vollbild (F11)">&#x26F6;</button>
+            </div>
+          </div>
+
+          <h1 class="login-title">Kassorama Login</h1>
+          <div id="login-last-sync" class="login-subtitle"></div>
+          <div id="users-grid" class="users-grid"></div>
+        </div>
+      </section>
+
+      <!-- 3. Main POS View -->
+      <section id="view-pos" class="view hidden">
+        <div class="pos-layout">
+          <!-- Left Column: Cart -->
+          <div class="pos-left">
+            <div class="cart-card">
+              <div id="cart-order-name" class="order-name-banner hidden"></div>
+              <div class="cart-scroll">
+                <table class="pos-table">
+                  <thead>
+                    <tr>
+                      <th>Artikel</th>
+                      <th class="right">Menge</th>
+                      <th class="right">Total</th>
+                      <th class="right" style="width:42px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="cart-items-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="cart-footer">
+              <div class="cart-total-row">
+                <span class="cart-total-label">Total:</span>
+                <span id="cart-total" class="cart-total-val">0.00</span>
+              </div>
+              <button id="pos-pay-btn" class="btn btn-primary pay-cta-btn" type="button">Bezahlen</button>
+            </div>
+          </div>
+
+          <!-- Right Column: Parked Tabs, Search, Sections, Products -->
+          <div class="pos-right">
+            <div class="parked-bar">
+              <div id="parked-tabs-list" class="parked-tabs"></div>
+              <div class="parked-actions">
+                <button id="park-order-btn" class="btn btn-secondary" style="padding:6px 12px; font-size:13px;" type="button">Parken</button>
+                <button id="restore-orders-btn" class="btn btn-primary hidden" style="padding:6px 12px; font-size:13px;" type="button">Hervorholen (0)</button>
+              </div>
+            </div>
+
+            <form id="pos-search-form" class="search-bar-card">
+              <input id="pos-search-input" class="input" type="text" placeholder="Barcode scannen oder SKU eingeben" autocomplete="off">
+              <button class="btn btn-dark" type="submit" style="padding: 9px 20px;">Hinzufügen</button>
+            </form>
+
+            <div id="search-results-banner" class="search-banner hidden">
+              <span id="search-results-text"></span>
+              <button id="search-reset-btn" class="search-reset-btn" type="button">Suche zurücksetzen</button>
+            </div>
+
+            <div id="sections-row" class="sections-row"></div>
+
+            <div class="product-grid-wrap">
+              <div id="product-grid" class="product-grid"></div>
+              <div id="product-empty" class="hidden" style="height:100%; display:flex; align-items:center; justify-content:center; color:#9CA3AF;">
+                Keine Artikel gefunden.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Payment View -->
+      <section id="view-payment" class="view hidden">
+        <div class="payment-layout">
+          <div class="payment-left">
+            <div class="panel-card payment-order-card">
+              <div class="payment-header">
+                <button id="payment-back-btn" class="back-icon-btn" type="button" title="Zurück">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+                  </svg>
+                </button>
+                <div>
+                  <h2 style="font-size:18px; font-weight:800;">Bestellübersicht</h2>
+                  <div id="payment-order-name" class="hidden" style="font-size:13px; color:#CA8A04; font-weight:700;"></div>
+                </div>
+              </div>
+              <div class="cart-scroll">
+                <table class="pos-table">
+                  <thead>
+                    <tr>
+                      <th>Artikel</th>
+                      <th class="right">Menge</th>
+                      <th class="right">Gesamt</th>
+                    </tr>
+                  </thead>
+                  <tbody id="payment-items-body"></tbody>
+                </table>
+              </div>
+              <div style="background:#F9FAFB; border-top:1px solid #E5E7EB; padding:12px 18px; display:flex; justify-content:space-between; font-weight:700;">
+                <span class="text-muted">Artikel gesamt:</span>
+                <span id="payment-total-qty">0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="payment-right">
+            <div class="panel-card payment-controls-card">
+              <h1 style="font-size:24px; font-weight:800; text-align:center; margin-bottom:14px;">Bezahlung</h1>
+
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div class="payment-row" style="border-bottom:1px solid #E5E7EB; padding-bottom:10px;">
+                  <span class="text-muted fw-bold">Zwischensumme</span>
+                  <span id="pay-subtotal" style="font-size:24px; font-weight:800;">0.00</span>
+                </div>
+
+                <!-- Global Discount -->
+                <div id="pay-global-discount-box" class="payment-section-box" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    <span class="fw-bold" style="font-size:14px;">Rabatt</span>
+                    <input id="pay-discount-input" type="number" step="0.01" min="0" value="0" class="input" style="width:105px; padding:6px 10px;">
+                    <label style="display:flex; align-items:center; gap:4px; font-size:14px; cursor:pointer;">
+                      <input type="radio" name="pay_discount_type" value="fixed" checked> CHF
+                    </label>
+                    <label style="display:flex; align-items:center; gap:4px; font-size:14px; cursor:pointer;">
+                      <input type="radio" name="pay_discount_type" value="percent"> %
+                    </label>
+                  </div>
+                  <div id="pay-discount-display" class="text-red fw-bold" style="font-size:18px;">- 0.00</div>
+                </div>
+
+                <div id="pay-item-discount-notice" class="hidden" style="background:#EFF6FF; color:#2563EB; padding:8px 12px; border-radius:8px; text-align:center; font-size:13px; font-weight:600;">
+                  Artikelrabatte wurden angewendet. Globaler Rabatt deaktiviert.
+                </div>
+
+                <!-- Voucher Toggle & Section -->
+                <div style="text-align:right;">
+                  <button id="toggle-voucher-btn" type="button" style="font-size:12px; color:#6B7280; font-weight:600;">+ Gutschein Code</button>
+                </div>
+                <div id="voucher-section" class="payment-section-box hidden">
+                  <label class="label" style="font-size:12px;">Gutschein Betrag (CHF)</label>
+                  <div style="display:flex; gap:8px;">
+                    <input id="voucher-amount-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px;" placeholder="Betrag...">
+                    <input id="voucher-code-input" type="text" class="input" style="padding:7px 10px; max-width:150px;" placeholder="Code (opt.)">
+                    <button id="redeem-voucher-btn" type="button" class="btn btn-secondary" style="padding:7px 14px; flex-shrink:0;">Einlösen</button>
+                  </div>
+                </div>
+
+                <div id="vouchers-summary-row" class="payment-row hidden text-muted">
+                  <span class="fw-bold" style="font-size:14px;">Gutscheine</span>
+                  <span class="fw-bold" style="font-size:18px; color:#1F2937;">- <span id="vouchers-display">0.00</span></span>
+                </div>
+
+                <!-- Trinkgeld -->
+                <div id="tip-section" class="payment-section-box hidden">
+                  <div class="fw-bold" style="font-size:14px; margin-bottom:8px;">Trinkgeld</div>
+                  <div style="display:flex; gap:12px; align-items:flex-end;">
+                    <div style="flex:1;">
+                      <label class="label" style="font-size:12px;">Betrag (CHF)</label>
+                      <input id="tip-amount-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px;" placeholder="0.00">
+                    </div>
+                    <button id="add-tip-btn" type="button" class="btn btn-secondary" style="padding:8px 14px;">Hinzufügen</button>
+                    <div style="width:170px; border-left:1px solid #D1D5DB; padding-left:12px;">
+                      <label class="label" style="font-size:12px;">Aufrunden auf (Total)</label>
+                      <input id="tip-target-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px;" placeholder="Total...">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Final Total -->
+                <div class="payment-row" style="border-top:1px solid #E5E7EB; padding-top:10px;">
+                  <span style="font-size:20px; font-weight:800;">Total</span>
+                  <span id="pay-final-total" style="font-size:36px; font-weight:800; color:var(--brand-dark);">0.00</span>
+                </div>
+
+                <!-- Cash & Card -->
+                <div class="payment-methods-grid">
+                  <div class="pay-method-card cash">
+                    <div>
+                      <h3 style="text-align:center; color:#713F12; font-size:16px; margin-bottom:8px;">Barzahlung</h3>
+                      <label class="label" style="color:#854D0E; font-size:12px;">Gegeben</label>
+                      <input id="cash-tendered-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px; border-color:#FDE047;" placeholder="Betrag...">
+                      <div style="display:flex; justify-content:space-between; font-weight:700; color:#713F12; margin-top:8px; font-size:14px;">
+                        <span>Rückgeld:</span>
+                        <span id="cash-change-display">0.00</span>
+                      </div>
+                    </div>
+                    <button id="cash-pay-btn" type="button" class="btn btn-primary" style="width:100%; margin-top:14px; padding:12px;">Bar bezahlen</button>
+                  </div>
+
+                  <div class="pay-method-card card">
+                    <div style="text-align:center;">
+                      <h3 style="color:#1E3A8A; font-size:16px; margin-bottom:8px;">Kartenzahlung</h3>
+                      <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.5" style="margin: 4px auto;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" />
+                      </svg>
+                      <div id="terminal-info-label" style="font-size:12px; color:#2563EB; margin-top:4px;"></div>
+                    </div>
+                    <div>
+                      <button id="card-pay-btn" type="button" class="btn btn-blue" style="width:100%; margin-top:12px; padding:12px;">Karte bezahlen</button>
+                      <button id="terminal-reprint-btn" type="button" class="btn hidden" style="width:100%; margin-top:8px; padding:7px; font-size:12px; background:#FFFFFF; color:#1D4ED8; border:1px solid #93C5FD;">Terminal entsperren (Bon nachdrucken)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Kassensturz View -->
+      <section id="view-cash-count" class="view scrollable hidden">
+        <div class="page-container" style="max-width: 900px;">
+          <div class="page-header">
+            <h1 id="cash-count-title" class="page-title">Kassensturz</h1>
+            <button id="cash-count-back-btn" type="button" class="btn btn-secondary">Zurück</button>
+          </div>
+          <div class="panel-card" style="padding: 28px;">
+            <div style="text-align:center; margin-bottom:24px;">
+              <div class="text-muted" style="font-size:16px;">Aktueller Kassenstand (System)</div>
+              <div id="cash-count-expected" style="font-size:36px; font-weight:800; color:var(--brand-dark);">0.00 CHF</div>
+            </div>
+
+            <div class="denom-grid">
+              <div>
+                <h3 style="font-size:19px; font-weight:800; border-bottom:1px solid #E5E7EB; padding-bottom:8px; margin-bottom:14px;">Noten</h3>
+                <div id="denom-bills"></div>
+              </div>
+              <div>
+                <h3 style="font-size:19px; font-weight:800; border-bottom:1px solid #E5E7EB; padding-bottom:8px; margin-bottom:14px;">Münzen</h3>
+                <div id="denom-coins"></div>
+              </div>
+            </div>
+
+            <div style="margin-top:24px; padding-top:20px; border-top:1px solid #E5E7EB;">
+              <div class="payment-row" style="margin-bottom:10px;">
+                <span style="font-size:20px; font-weight:700; color:#4B5563;">Gezählter Betrag:</span>
+                <span id="cash-count-total" style="font-size:36px; font-weight:800; color:#CA8A04;">0.00 CHF</span>
+              </div>
+              <div class="payment-row" style="margin-bottom:24px;">
+                <span class="text-muted fw-bold">Differenz:</span>
+                <span id="cash-count-diff" style="font-size:22px; font-weight:800; color:#9CA3AF;">0.00 CHF</span>
+              </div>
+              <div style="text-align:center;">
+                <button id="cash-count-submit-btn" type="button" class="btn btn-green" style="font-size:19px; padding:14px 44px;">Kassensturz verbuchen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Bargeld Entnehmen View -->
+      <section id="view-withdraw" class="view hidden">
+        <div class="center-card-wrap">
+          <div class="center-card">
+            <h1 style="font-size:28px; font-weight:800; text-align:center; margin-bottom:8px;">Bargeld entnehmen</h1>
+            <p class="text-muted" style="text-align:center; margin-bottom:24px;">
+              Aktueller Kassenstand:
+              <strong id="withdraw-current-balance" style="color:var(--brand-dark);">0.00 CHF</strong>
+            </p>
+
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div>
+                <label class="label">Betrag (CHF)</label>
+                <input id="withdraw-amount-input" type="number" step="0.05" min="0" class="input" style="font-size:20px; padding:12px;" placeholder="0.00">
+              </div>
+
+              <div>
+                <label class="label">Vorlagen</label>
+                <div style="display:flex; gap:8px; margin-bottom:12px;">
+                  <button type="button" class="btn btn-secondary withdraw-preset" data-reason="Abschöpfen" style="padding:6px 12px; font-size:12px;">Abschöpfen</button>
+                  <button type="button" class="btn btn-secondary withdraw-preset" data-reason="Support" style="padding:6px 12px; font-size:12px;">Support</button>
+                </div>
+                <label class="label">Grund</label>
+                <input id="withdraw-reason-input" type="text" class="input" placeholder="z.B. Bankeinzahlung">
+              </div>
+
+              <div id="withdraw-transfers-box" class="hidden">
+                <label class="label">Transfer an andere Kasse</label>
+                <div id="withdraw-transfers-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:8px;">
+                <button id="withdraw-cancel-btn" type="button" class="btn btn-secondary" style="padding:12px;">Abbrechen</button>
+                <button id="withdraw-submit-btn" type="button" class="btn btn-danger-soft" style="padding:12px;">Entnehmen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Transaktionen View -->
+      <section id="view-transactions" class="view scrollable hidden">
+        <div class="page-container">
+          <div class="page-header">
+            <h1 id="transactions-title" class="page-title">Transaktionen</h1>
+            <button id="transactions-back-btn" type="button" class="btn btn-secondary">Zurück</button>
+          </div>
+          <div id="transactions-content"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODALS -->
+  <!-- PIN Modal -->
+  <div id="modal-pin" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:360px; text-align:center;">
+      <img id="pin-modal-avatar" class="pin-modal-avatar hidden" src="" alt="">
+      <h2 id="pin-modal-title" class="modal-title">PIN eingeben</h2>
+      <input id="pin-input" type="password" class="pin-input" maxlength="6" placeholder="••••••" autocomplete="off">
+      <div class="numpad">
+        <button type="button" class="numpad-btn" data-digit="7">7</button>
+        <button type="button" class="numpad-btn" data-digit="8">8</button>
+        <button type="button" class="numpad-btn" data-digit="9">9</button>
+        <button type="button" class="numpad-btn" data-digit="4">4</button>
+        <button type="button" class="numpad-btn" data-digit="5">5</button>
+        <button type="button" class="numpad-btn" data-digit="6">6</button>
+        <button type="button" class="numpad-btn" data-digit="1">1</button>
+        <button type="button" class="numpad-btn" data-digit="2">2</button>
+        <button type="button" class="numpad-btn" data-digit="3">3</button>
+        <button type="button" class="numpad-btn clear" id="pin-clear-btn">C</button>
+        <button type="button" class="numpad-btn" data-digit="0">0</button>
+        <button type="button" class="numpad-btn ok" id="pin-ok-btn">OK</button>
+      </div>
+      <div style="margin-top:18px;">
+        <button id="pin-cancel-btn" type="button" class="text-muted" style="font-size:13px; text-decoration:underline;">Abbrechen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Item Discount Modal -->
+  <div id="modal-item-discount" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 id="item-disc-title" class="modal-title">Rabatt für Artikel</h3>
+      <p class="text-muted" style="font-size:14px; margin-bottom:14px;">Originalpreis: <strong id="item-disc-orig">0.00</strong> CHF</p>
+      <div style="margin-bottom:14px;">
+        <label class="label">Rabatt Wert</label>
+        <input id="item-disc-value" type="number" step="0.01" min="0" class="input" style="font-size:18px;" placeholder="0.00">
+      </div>
+      <div style="display:flex; gap:18px; margin-bottom:18px;">
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="radio" name="item_disc_type" value="fixed" checked> Fixbetrag (CHF)
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="radio" name="item_disc_type" value="percent"> % Prozent
+        </label>
+      </div>
+      <div style="background:#F9FAFB; border:1px solid #E5E7EB; border-radius:8px; padding:14px; text-align:right;">
+        <div class="text-muted" style="font-size:11px; text-transform:uppercase;">Neuer Preis</div>
+        <div id="item-disc-new-price" style="font-size:30px; font-weight:800;">0.00</div>
+      </div>
+      <div class="modal-actions">
+        <button id="item-disc-cancel-btn" type="button" class="btn btn-secondary">Abbrechen</button>
+        <button id="item-disc-ok-btn" type="button" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Variant Selection Modal -->
+  <div id="modal-variant" class="modal-backdrop hidden">
+    <div class="modal-box wide">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid #E5E7EB; padding-bottom:10px;">
+        <h3 id="variant-modal-title" class="modal-title" style="margin-bottom:0;">Variante auswählen</h3>
+        <button id="variant-close-btn" type="button" class="btn btn-secondary" style="padding:6px 12px;">&#10005;</button>
+      </div>
+      <div id="variant-modal-grid" class="variants-grid"></div>
+    </div>
+  </div>
+
+  <!-- Free Price Modal -->
+  <div id="modal-free-price" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align:center;">
+      <h3 class="modal-title" style="font-size:26px;">Preis eingeben</h3>
+      <p id="free-price-article-name" class="text-muted" style="margin-bottom:18px;"></p>
+      <div style="margin-bottom:20px;">
+        <input id="free-price-input" type="number" step="0.05" min="0" class="input" style="font-size:24px; text-align:center; padding:12px;" placeholder="0.00">
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <button id="free-price-cancel-btn" type="button" class="btn btn-secondary" style="padding:12px;">Abbrechen</button>
+        <button id="free-price-ok-btn" type="button" class="btn btn-primary" style="padding:12px;">Hinzufügen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Park Order Modal -->
+  <div id="modal-park" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 class="modal-title">Bestellung parken</h3>
+      <p class="text-muted" style="font-size:13px; margin-bottom:10px;">Bitte geben Sie einen Namen für die Bestellung ein:</p>
+      <input id="park-name-input" type="text" class="input" placeholder="Name">
+
+      <div id="park-existing-wrap" class="hidden" style="margin-top:16px; padding-top:14px; border-top:1px solid #E5E7EB;">
+        <p class="text-muted" style="font-size:13px; margin-bottom:8px;">Oder bestehende Bestellung auswählen:</p>
+        <div id="park-existing-list" class="list-box"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="park-cancel-btn" type="button" class="btn btn-secondary">Abbrechen</button>
+        <button id="park-confirm-btn" type="button" class="btn btn-primary">Parken</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restore Parked Orders Modal -->
+  <div id="modal-restore" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 class="modal-title" style="text-align:center;">Zurückgestellte Bestellungen</h3>
+      <div id="restore-list" class="list-box" style="margin-bottom:16px;"></div>
+      <button id="restore-close-btn" type="button" class="btn btn-secondary" style="width:100%;">Schliessen</button>
+    </div>
+  </div>
+
+  <!-- Card Payment Processing Modal -->
+  <div id="modal-card-processing" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align:center;">
+      <h3 class="modal-title" style="margin-bottom:14px;">Kreditkarten Terminal - in Bearbeitung</h3>
+      <div style="background:#F9FAFB; border:1px solid #E5E7EB; border-radius:12px; padding:18px; margin-bottom:20px;">
+        <div class="text-muted" style="font-size:12px; text-transform:uppercase;">Betrag</div>
+        <div style="font-size:34px; font-weight:800;">CHF <span id="card-modal-amount">0.00</span></div>
+      </div>
+      <button id="card-abort-btn" type="button" class="btn btn-danger" style="width:100%; padding:13px; font-size:16px;">Abbruch</button>
+    </div>
+  </div>
+
+  <!-- Print Receipt Countdown Modal -->
+  <div id="modal-print-receipt" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align:center;">
+      <h3 class="modal-title" style="font-size:24px;">Quittung Drucken</h3>
+      <p id="print-receipt-summary" class="text-muted" style="font-size:14px; margin-bottom:16px;">Transaktion erfolgreich abgeschlossen.</p>
+      <div style="margin-bottom:20px;">
+        <div class="progress-track">
+          <div id="print-receipt-progress" class="progress-bar"></div>
+        </div>
+        <div class="text-muted" style="font-size:12px; margin-top:6px;">Schliesst automatisch in <span id="print-receipt-countdown">5</span>s</div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <button id="print-cancel-btn" type="button" class="btn btn-secondary" style="padding:12px;">Abbrechen</button>
+        <button id="print-confirm-btn" type="button" class="btn btn-primary" style="padding:12px;">Drucken</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:520px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h3 class="modal-title" style="margin-bottom:0;">Kassorama POS Einstellungen</h3>
+        <button id="settings-close-btn" type="button" class="btn btn-secondary" style="padding:5px 11px;">&#10005;</button>
+      </div>
+      <div id="settings-modal-host"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
+
