@@ -131,8 +131,8 @@
             <div class="parked-bar">
               <div id="parked-tabs-list" class="parked-tabs"></div>
               <div class="parked-actions">
-                <button id="park-order-btn" class="btn btn-secondary" style="padding:6px 12px; font-size:13px;" type="button">Parken</button>
-                <button id="restore-orders-btn" class="btn btn-primary hidden" style="padding:6px 12px; font-size:13px;" type="button">Hervorholen (0)</button>
+                <button id="park-order-btn" class="btn btn-secondary park-action-btn" type="button">Parken</button>
+                <button id="restore-orders-btn" class="btn btn-primary park-action-btn hidden" type="button">Hervorholen (0)</button>
               </div>
             </div>
 
@@ -195,99 +195,103 @@
 
           <div class="payment-right">
             <div class="panel-card payment-controls-card">
-              <h1 style="font-size:24px; font-weight:800; text-align:center; margin-bottom:14px;">Bezahlung</h1>
-
-              <div style="display:flex; flex-direction:column; gap:12px;">
-                <div class="payment-row" style="border-bottom:1px solid #E5E7EB; padding-bottom:10px;">
-                  <span class="text-muted fw-bold">Zwischensumme</span>
-                  <span id="pay-subtotal" style="font-size:24px; font-weight:800;">0.00</span>
+              <div class="payment-stack">
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #E5E7EB; padding-bottom:12px;">
+                  <h1 style="font-size:28px; font-weight:800; color:var(--brand-dark);">Bezahlung</h1>
+                  <div style="text-align:right;">
+                    <div class="text-muted fw-bold" style="font-size:13px;">Zwischensumme</div>
+                    <div id="pay-subtotal" style="font-size:28px; font-weight:800;">0.00</div>
+                  </div>
                 </div>
 
                 <!-- Global Discount -->
-                <div id="pay-global-discount-box" class="payment-section-box" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-                  <div style="display:flex; align-items:center; gap:10px;">
-                    <span class="fw-bold" style="font-size:14px;">Rabatt</span>
-                    <input id="pay-discount-input" type="number" step="0.01" min="0" value="0" class="input" style="width:105px; padding:6px 10px;">
-                    <label style="display:flex; align-items:center; gap:4px; font-size:14px; cursor:pointer;">
-                      <input type="radio" name="pay_discount_type" value="fixed" checked> CHF
-                    </label>
-                    <label style="display:flex; align-items:center; gap:4px; font-size:14px; cursor:pointer;">
-                      <input type="radio" name="pay_discount_type" value="percent"> %
-                    </label>
+                <div id="pay-global-discount-box" class="payment-section-box" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+                  <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                    <span class="fw-bold" style="font-size:17px;">Rabatt</span>
+                    <input id="pay-discount-input" type="number" step="0.01" min="0" value="0" class="input payment-input-lg" style="width:155px;">
+                    <div class="radio-pill-group">
+                      <label class="radio-pill">
+                        <input type="radio" name="pay_discount_type" value="fixed" checked>
+                        <span>CHF</span>
+                      </label>
+                      <label class="radio-pill">
+                        <input type="radio" name="pay_discount_type" value="percent">
+                        <span>%</span>
+                      </label>
+                    </div>
                   </div>
-                  <div id="pay-discount-display" class="text-red fw-bold" style="font-size:18px;">- 0.00</div>
+                  <div id="pay-discount-display" class="text-red fw-bold" style="font-size:24px;">- 0.00</div>
                 </div>
 
-                <div id="pay-item-discount-notice" class="hidden" style="background:#EFF6FF; color:#2563EB; padding:8px 12px; border-radius:8px; text-align:center; font-size:13px; font-weight:600;">
+                <div id="pay-item-discount-notice" class="hidden" style="background:#EFF6FF; color:#2563EB; padding:12px 16px; border-radius:10px; text-align:center; font-size:15px; font-weight:600;">
                   Artikelrabatte wurden angewendet. Globaler Rabatt deaktiviert.
                 </div>
 
                 <!-- Voucher Toggle & Section -->
-                <div style="text-align:right;">
-                  <button id="toggle-voucher-btn" type="button" style="font-size:12px; color:#6B7280; font-weight:600;">+ Gutschein Code</button>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                  <div id="vouchers-summary-row" class="payment-row hidden text-muted" style="gap:12px;">
+                    <span class="fw-bold" style="font-size:16px;">Gutscheine:</span>
+                    <span class="fw-bold" style="font-size:22px; color:#1F2937;">- <span id="vouchers-display">0.00</span></span>
+                  </div>
+                  <button id="toggle-voucher-btn" type="button" class="voucher-toggle-btn" style="margin-left:auto;">+ Gutschein Code</button>
                 </div>
                 <div id="voucher-section" class="payment-section-box hidden">
-                  <label class="label" style="font-size:12px;">Gutschein Betrag (CHF)</label>
-                  <div style="display:flex; gap:8px;">
-                    <input id="voucher-amount-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px;" placeholder="Betrag...">
-                    <input id="voucher-code-input" type="text" class="input" style="padding:7px 10px; max-width:150px;" placeholder="Code (opt.)">
-                    <button id="redeem-voucher-btn" type="button" class="btn btn-secondary" style="padding:7px 14px; flex-shrink:0;">Einlösen</button>
+                  <label class="label" style="font-size:14px; margin-bottom:8px;">Gutschein einlösen</label>
+                  <div style="display:flex; gap:10px; align-items:center;">
+                    <input id="voucher-amount-input" type="number" step="0.05" min="0" class="input payment-input-lg" style="flex:1;" placeholder="Betrag (CHF)...">
+                    <input id="voucher-code-input" type="text" class="input payment-input-lg" style="width:190px; font-size:18px;" placeholder="Code (opt.)">
+                    <button id="redeem-voucher-btn" type="button" class="btn btn-dark payment-btn-lg" style="flex-shrink:0;">Einlösen</button>
                   </div>
-                </div>
-
-                <div id="vouchers-summary-row" class="payment-row hidden text-muted">
-                  <span class="fw-bold" style="font-size:14px;">Gutscheine</span>
-                  <span class="fw-bold" style="font-size:18px; color:#1F2937;">- <span id="vouchers-display">0.00</span></span>
                 </div>
 
                 <!-- Trinkgeld -->
                 <div id="tip-section" class="payment-section-box hidden">
-                  <div class="fw-bold" style="font-size:14px; margin-bottom:8px;">Trinkgeld</div>
-                  <div style="display:flex; gap:12px; align-items:flex-end;">
-                    <div style="flex:1;">
-                      <label class="label" style="font-size:12px;">Betrag (CHF)</label>
-                      <input id="tip-amount-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px;" placeholder="0.00">
+                  <div class="fw-bold" style="font-size:17px; margin-bottom:10px;">Trinkgeld</div>
+                  <div style="display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:140px;">
+                      <label class="label" style="font-size:14px;">Betrag (CHF)</label>
+                      <input id="tip-amount-input" type="number" step="0.05" min="0" class="input payment-input-lg" placeholder="0.00">
                     </div>
-                    <button id="add-tip-btn" type="button" class="btn btn-secondary" style="padding:8px 14px;">Hinzufügen</button>
-                    <div style="width:170px; border-left:1px solid #D1D5DB; padding-left:12px;">
-                      <label class="label" style="font-size:12px;">Aufrunden auf (Total)</label>
-                      <input id="tip-target-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px;" placeholder="Total...">
+                    <button id="add-tip-btn" type="button" class="btn btn-dark payment-btn-lg">Hinzufügen</button>
+                    <div style="flex:1; min-width:170px; border-left:2px solid #D1D5DB; padding-left:14px;">
+                      <label class="label" style="font-size:14px;">Aufrunden auf (Total)</label>
+                      <input id="tip-target-input" type="number" step="0.05" min="0" class="input payment-input-lg" placeholder="Total...">
                     </div>
                   </div>
                 </div>
 
                 <!-- Final Total -->
-                <div class="payment-row" style="border-top:1px solid #E5E7EB; padding-top:10px;">
-                  <span style="font-size:20px; font-weight:800;">Total</span>
-                  <span id="pay-final-total" style="font-size:36px; font-weight:800; color:var(--brand-dark);">0.00</span>
+                <div class="payment-row" style="border-top:2px solid #E5E7EB; padding-top:12px;">
+                  <span style="font-size:24px; font-weight:800;">Total</span>
+                  <span id="pay-final-total" style="font-size:44px; font-weight:900; color:var(--brand-dark);">0.00</span>
                 </div>
 
                 <!-- Cash & Card -->
                 <div class="payment-methods-grid">
                   <div class="pay-method-card cash">
                     <div>
-                      <h3 style="text-align:center; color:#713F12; font-size:16px; margin-bottom:8px;">Barzahlung</h3>
-                      <label class="label" style="color:#854D0E; font-size:12px;">Gegeben</label>
-                      <input id="cash-tendered-input" type="number" step="0.05" min="0" class="input" style="padding:7px 10px; border-color:#FDE047;" placeholder="Betrag...">
-                      <div style="display:flex; justify-content:space-between; font-weight:700; color:#713F12; margin-top:8px; font-size:14px;">
+                      <h3 style="text-align:center; color:#713F12; font-size:20px; font-weight:800; margin-bottom:12px;">Barzahlung</h3>
+                      <label class="label" style="color:#854D0E; font-size:15px; font-weight:700; margin-bottom:6px;">Gegeben (CHF)</label>
+                      <input id="cash-tendered-input" type="number" step="0.05" min="0" class="input payment-input-xl" style="border:2px solid #EAB308;" placeholder="Betrag...">
+                      <div style="display:flex; justify-content:space-between; align-items:baseline; font-weight:800; color:#713F12; margin-top:14px; font-size:19px;">
                         <span>Rückgeld:</span>
-                        <span id="cash-change-display">0.00</span>
+                        <span id="cash-change-display" style="font-size:26px;">0.00</span>
                       </div>
                     </div>
-                    <button id="cash-pay-btn" type="button" class="btn btn-primary" style="width:100%; margin-top:14px; padding:12px;">Bar bezahlen</button>
+                    <button id="cash-pay-btn" type="button" class="btn btn-primary payment-btn-xl" style="width:100%;">Bar bezahlen</button>
                   </div>
 
                   <div class="pay-method-card card">
                     <div style="text-align:center;">
-                      <h3 style="color:#1E3A8A; font-size:16px; margin-bottom:8px;">Kartenzahlung</h3>
-                      <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.5" style="margin: 4px auto;">
+                      <h3 style="color:#1E3A8A; font-size:20px; font-weight:800; margin-bottom:12px;">Kartenzahlung</h3>
+                      <svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.5" style="margin: 8px auto;">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" />
                       </svg>
-                      <div id="terminal-info-label" style="font-size:12px; color:#2563EB; margin-top:4px;"></div>
+                      <div id="terminal-info-label" style="font-size:14px; font-weight:600; color:#2563EB; margin-top:6px;"></div>
                     </div>
-                    <div>
-                      <button id="card-pay-btn" type="button" class="btn btn-blue" style="width:100%; margin-top:12px; padding:12px;">Karte bezahlen</button>
-                      <button id="terminal-reprint-btn" type="button" class="btn hidden" style="width:100%; margin-top:8px; padding:7px; font-size:12px; background:#FFFFFF; color:#1D4ED8; border:1px solid #93C5FD;">Terminal entsperren (Bon nachdrucken)</button>
+                    <div style="display:flex; flex-direction:column; gap:10px;">
+                      <button id="card-pay-btn" type="button" class="btn btn-blue payment-btn-xl" style="width:100%;">Karte bezahlen</button>
+                      <button id="terminal-reprint-btn" type="button" class="btn hidden" style="width:100%; min-height:48px; padding:10px 14px; font-size:14px; background:#FFFFFF; color:#1D4ED8; border:1px solid #93C5FD;">Terminal entsperren (Bon nachdrucken)</button>
                     </div>
                   </div>
                 </div>
