@@ -196,6 +196,7 @@ class PosDatabase:
                     amount_tendered REAL NOT NULL DEFAULT 0.0,
                     change_amount REAL NOT NULL DEFAULT 0.0,
                     user_name TEXT DEFAULT '',
+                    exported_to_bexio INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     synced_at TEXT
@@ -231,6 +232,7 @@ class PosDatabase:
                     amount REAL NOT NULL DEFAULT 0.0,
                     description TEXT DEFAULT '',
                     user_name TEXT DEFAULT '',
+                    exported_to_bexio INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     synced_at TEXT
                 );
@@ -266,6 +268,17 @@ class PosDatabase:
             ):
                 if col_name not in existing_user_cols:
                     self._conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}")
+
+            # Migrate existing databases that predate exported_to_bexio columns
+            for table_name in ("orders", "transactions"):
+                cols = {
+                    row["name"]
+                    for row in self._conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+                }
+                if "exported_to_bexio" not in cols:
+                    self._conn.execute(
+                        f"ALTER TABLE {table_name} ADD COLUMN exported_to_bexio INTEGER NOT NULL DEFAULT 0"
+                    )
             self._conn.commit()
 
     # ------------------------------------------------------------------
@@ -500,17 +513,21 @@ class PosDatabase:
 
                 # Merge recent completed orders from server (skip if already stored by server_id or client_uuid)
                 synced_now = now_iso()
-                for ord_data in data.get("recent_orders") or []:
+                recent_orders = data.get("recent_orders") or []
+                srv_order_ids: List[int] = []
+                for ord_data in recent_orders:
                     srv_id = int(ord_data["id"])
+                    srv_order_ids.append(srv_id)
                     c_uuid = ord_data.get("client_uuid")
+                    exported_flag = 1 if ord_data.get("exported_to_bexio") else 0
                     existing = cur.execute(
                         "SELECT id FROM orders WHERE server_id = ? OR (client_uuid IS NOT NULL AND client_uuid = ?)",
                         (srv_id, c_uuid),
                     ).fetchone()
                     if existing:
                         cur.execute(
-                            "UPDATE orders SET server_id = ?, synced_at = COALESCE(synced_at, ?) WHERE id = ?",
-                            (srv_id, synced_now, existing["id"]),
+                            "UPDATE orders SET server_id = ?, exported_to_bexio = ?, synced_at = COALESCE(synced_at, ?) WHERE id = ?",
+                            (srv_id, exported_flag, synced_now, existing["id"]),
                         )
                         continue
 
@@ -519,8 +536,8 @@ class PosDatabase:
                         INSERT INTO orders
                         (server_id, client_uuid, cash_register_id, status, name, total_amount, discount,
                          voucher, voucher_code, voucher_amount, payment_method, amount_tendered,
-                         change_amount, user_name, created_at, updated_at, synced_at)
-                        VALUES (?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, 0.0, ?, ?, ?, ?)
+                         change_amount, user_name, exported_to_bexio, created_at, updated_at, synced_at)
+                        VALUES (?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, 0.0, ?, ?, ?, ?, ?)
                         """,
                         (
                             srv_id,
@@ -542,6 +559,7 @@ class PosDatabase:
                                 ),
                             ),
                             ord_data.get("user_name") or "",
+                            exported_flag,
                             ord_data.get("created_at") or synced_now,
                             ord_data.get("updated_at") or ord_data.get("created_at") or synced_now,
                             synced_now,
@@ -573,18 +591,41 @@ class PosDatabase:
                             ),
                         )
 
+                if pending_sync_count == 0 and "recent_orders" in data:
+                    if not srv_order_ids:
+                        cur.execute(
+                            "DELETE FROM orders WHERE cash_register_id = ? AND status = 'completed' AND server_id IS NOT NULL",
+                            (reg_id,),
+                        )
+                    else:
+                        placeholders = ",".join("?" for _ in srv_order_ids)
+                        if len(srv_order_ids) < 100:
+                            cur.execute(
+                                f"DELETE FROM orders WHERE cash_register_id = ? AND status = 'completed' AND server_id IS NOT NULL AND server_id NOT IN ({placeholders})",
+                                [reg_id, *srv_order_ids],
+                            )
+                        else:
+                            cur.execute(
+                                f"DELETE FROM orders WHERE cash_register_id = ? AND status = 'completed' AND server_id IS NOT NULL AND server_id >= ? AND server_id NOT IN ({placeholders})",
+                                [reg_id, min(srv_order_ids), *srv_order_ids],
+                            )
+
                 # Merge recent transactions from server
-                for tx_data in data.get("recent_transactions") or []:
+                recent_txs = data.get("recent_transactions") or []
+                srv_tx_ids: List[int] = []
+                for tx_data in recent_txs:
                     srv_id = int(tx_data["id"])
+                    srv_tx_ids.append(srv_id)
                     c_uuid = tx_data.get("client_uuid")
+                    exported_flag = 1 if tx_data.get("exported_to_bexio") else 0
                     existing = cur.execute(
                         "SELECT id FROM transactions WHERE server_id = ? OR (client_uuid IS NOT NULL AND client_uuid = ?)",
                         (srv_id, c_uuid),
                     ).fetchone()
                     if existing:
                         cur.execute(
-                            "UPDATE transactions SET server_id = ?, synced_at = COALESCE(synced_at, ?) WHERE id = ?",
-                            (srv_id, synced_now, existing["id"]),
+                            "UPDATE transactions SET server_id = ?, exported_to_bexio = ?, synced_at = COALESCE(synced_at, ?) WHERE id = ?",
+                            (srv_id, exported_flag, synced_now, existing["id"]),
                         )
                         continue
 
@@ -592,8 +633,8 @@ class PosDatabase:
                         """
                         INSERT INTO transactions
                         (server_id, client_uuid, cash_register_id, transaction_type, amount,
-                         description, user_name, created_at, synced_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         description, user_name, exported_to_bexio, created_at, synced_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             srv_id,
@@ -603,10 +644,30 @@ class PosDatabase:
                             round(float(tx_data.get("amount") or 0.0), 2),
                             tx_data.get("description") or "",
                             tx_data.get("user_name") or "",
+                            exported_flag,
                             tx_data.get("created_at") or synced_now,
                             synced_now,
                         ),
                     )
+
+                if pending_sync_count == 0 and "recent_transactions" in data:
+                    if not srv_tx_ids:
+                        cur.execute(
+                            "DELETE FROM transactions WHERE cash_register_id = ? AND server_id IS NOT NULL",
+                            (reg_id,),
+                        )
+                    else:
+                        placeholders = ",".join("?" for _ in srv_tx_ids)
+                        if len(srv_tx_ids) < 200:
+                            cur.execute(
+                                f"DELETE FROM transactions WHERE cash_register_id = ? AND server_id IS NOT NULL AND server_id NOT IN ({placeholders})",
+                                [reg_id, *srv_tx_ids],
+                            )
+                        else:
+                            cur.execute(
+                                f"DELETE FROM transactions WHERE cash_register_id = ? AND server_id IS NOT NULL AND server_id >= ? AND server_id NOT IN ({placeholders})",
+                                [reg_id, min(srv_tx_ids), *srv_tx_ids],
+                            )
 
                 cur.execute(
                     "INSERT INTO meta(key, value) VALUES ('last_synced_at', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -1752,10 +1813,13 @@ class PosDatabase:
                     total_qty = sum(int(i["quantity"]) for i in obj["items"])
                     summary = ", ".join(f"{i['quantity']}x {i['article_name']}" for i in obj["items"])
                     pm = (obj.get("payment_method") or "-").capitalize()
+                    exported_to_bexio = bool(obj.get("exported_to_bexio"))
                     rows.append(
                         {
                             "type": "order",
                             "id": obj["id"],
+                            "server_id": obj.get("server_id"),
+                            "client_uuid": obj.get("client_uuid"),
                             "day_key": extract_day_key(ts),
                             "time_label": format_time_label(ts),
                             "display_type": pm,
@@ -1769,6 +1833,8 @@ class PosDatabase:
                             "net_amount": net_paid,
                             "balance": round(current_balance, 2),
                             "synced": bool(obj.get("synced_at") or obj.get("server_id")),
+                            "exported_to_bexio": exported_to_bexio,
+                            "can_delete": not exported_to_bexio,
                         }
                     )
                     if obj.get("payment_method") == "cash":
@@ -1788,10 +1854,13 @@ class PosDatabase:
                     else:
                         display_amt = amt
 
+                    exported_to_bexio = bool(obj.get("exported_to_bexio"))
                     rows.append(
                         {
                             "type": "transaction",
                             "id": obj["id"],
+                            "server_id": obj.get("server_id"),
+                            "client_uuid": obj.get("client_uuid"),
                             "day_key": extract_day_key(ts),
                             "time_label": format_time_label(ts),
                             "display_type": display_type,
@@ -1805,6 +1874,8 @@ class PosDatabase:
                             "net_amount": round(display_amt, 2),
                             "balance": round(current_balance, 2),
                             "synced": bool(obj.get("synced_at") or obj.get("server_id")),
+                            "exported_to_bexio": exported_to_bexio,
+                            "can_delete": (tx_type == "removal" and not exported_to_bexio),
                         }
                     )
                     if tx_type in {"removal", "transfer to"}:
@@ -1823,6 +1894,134 @@ class PosDatabase:
                     grouped.append(group)
                 by_day[dk]["rows"].append(r)
             return grouped
+
+    # ------------------------------------------------------------------
+    # Undo / Delete Completed Order or Removal Transaction
+    # ------------------------------------------------------------------
+    def get_undo_target(self, cash_register_id: int, target_type: str, local_id: int) -> Dict[str, Any]:
+        with self._lock:
+            if target_type == "order":
+                row = self._conn.execute(
+                    "SELECT * FROM orders WHERE id = ? AND cash_register_id = ? AND status = 'completed'",
+                    (local_id, cash_register_id),
+                ).fetchone()
+                if not row:
+                    raise ValueError("Bestellung nicht gefunden.")
+                d = dict(row)
+                if d.get("exported_to_bexio"):
+                    raise ValueError("Diese Bestellung wurde bereits nach Bexio exportiert und kann nicht gelöscht werden.")
+            elif target_type == "transaction":
+                row = self._conn.execute(
+                    "SELECT * FROM transactions WHERE id = ? AND cash_register_id = ?",
+                    (local_id, cash_register_id),
+                ).fetchone()
+                if not row:
+                    raise ValueError("Transaktion nicht gefunden.")
+                d = dict(row)
+                if d.get("transaction_type") != "removal":
+                    raise ValueError("Dieser Transaktionstyp kann nicht rückgängig gemacht werden.")
+                if d.get("exported_to_bexio"):
+                    raise ValueError("Diese Transaktion wurde bereits nach Bexio exportiert und kann nicht gelöscht werden.")
+            else:
+                raise ValueError(f"Ungültiger Typ: {target_type}")
+
+            c_uuid = d.get("client_uuid")
+            has_pending_sync = False
+            if c_uuid:
+                pending_row = self._conn.execute(
+                    "SELECT id FROM sync_queue WHERE client_uuid = ? AND status != 'synced' LIMIT 1",
+                    (c_uuid,),
+                ).fetchone()
+                has_pending_sync = pending_row is not None
+            d["has_pending_sync"] = has_pending_sync
+            return d
+
+    def mark_exported_to_bexio(self, target_type: str, local_id: int) -> None:
+        table = "orders" if target_type == "order" else "transactions"
+        with self._lock:
+            self._conn.execute(f"UPDATE {table} SET exported_to_bexio = 1 WHERE id = ?", (local_id,))
+            self._conn.commit()
+
+    def undo_local_entry(
+        self,
+        cash_register_id: int,
+        target_type: str,
+        local_id: int,
+        *,
+        server_already_undone: bool = False,
+        authoritative_balance: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        with self._lock:
+            reg = self.get_primary_register()
+            if not reg or int(reg["id"]) != int(cash_register_id):
+                raise ValueError("Kasse nicht gefunden")
+
+            target = self.get_undo_target(cash_register_id, target_type, local_id)
+            current_balance = round(float(reg["amount"] or 0.0), 2)
+
+            if target_type == "order":
+                if (target.get("payment_method") or "") == "cash":
+                    total_amt = float(target.get("total_amount") or 0.0)
+                    voucher_amt = float(target.get("voucher_amount") or 0.0)
+                    cash_paid = max(round(total_amt - voucher_amt, 2), 0.0)
+                    delta = -cash_paid
+                else:
+                    delta = 0.0
+                success_msg = "Bestellung wurde erfolgreich rückgängig gemacht."
+            else:
+                delta = round(float(target.get("amount") or 0.0), 2)
+                success_msg = "Transaktion wurde erfolgreich rückgängig gemacht."
+
+            c_uuid = target.get("client_uuid")
+            was_unsynced_local = bool(target.get("has_pending_sync"))
+            ts = now_iso()
+
+            cur = self._conn.cursor()
+            cur.execute("BEGIN")
+            try:
+                if was_unsynced_local and c_uuid:
+                    cur.execute(
+                        "DELETE FROM sync_queue WHERE client_uuid = ? AND status != 'synced'",
+                        (c_uuid,),
+                    )
+                elif not server_already_undone:
+                    undo_uuid = str(uuid.uuid4())
+                    event_type = "undo_order" if target_type == "order" else "undo_transaction"
+                    payload = {
+                        "target_server_id": target.get("server_id"),
+                        "target_client_uuid": c_uuid,
+                    }
+                    cur.execute(
+                        """
+                        INSERT INTO sync_queue (client_uuid, cash_register_id, event_type, occurred_at, payload_json, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, 'pending', ?)
+                        """,
+                        (undo_uuid, cash_register_id, event_type, ts, json.dumps(payload), ts),
+                    )
+
+                if target_type == "order":
+                    cur.execute("DELETE FROM orders WHERE id = ?", (local_id,))
+                else:
+                    cur.execute("DELETE FROM transactions WHERE id = ?", (local_id,))
+
+                remaining_pending = int(
+                    cur.execute("SELECT COUNT(*) AS c FROM sync_queue WHERE status != 'synced'").fetchone()["c"]
+                )
+                if authoritative_balance is not None and remaining_pending == 0:
+                    new_balance = round(float(authoritative_balance), 2)
+                else:
+                    new_balance = round(current_balance + delta, 2)
+
+                cur.execute(
+                    "UPDATE cash_registers SET amount = ? WHERE id = ?",
+                    (new_balance, cash_register_id),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+            return {"new_balance": new_balance, "message": success_msg}
 
     # ------------------------------------------------------------------
     # Sync Queue Helpers

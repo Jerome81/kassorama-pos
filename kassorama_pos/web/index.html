@@ -534,6 +534,18 @@
     </div>
   </div>
 
+  <!-- Confirm Undo Transaction Modal -->
+  <div id="modal-confirm-undo" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align:center;">
+      <h3 class="modal-title" style="font-size:22px;">Transaktion rückgängig machen?</h3>
+      <p id="undo-confirm-summary" class="text-muted" style="font-size:15px; margin-bottom:20px;"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <button id="undo-cancel-btn" type="button" class="btn btn-secondary" style="padding:12px;">Abbrechen</button>
+        <button id="undo-confirm-btn" type="button" class="btn btn-danger" style="padding:12px;">Rückgängig machen</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Settings Modal -->
   <div id="modal-settings" class="modal-backdrop hidden">
     <div class="modal-box" style="max-width:520px;">

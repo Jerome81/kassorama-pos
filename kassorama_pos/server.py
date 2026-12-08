@@ -657,6 +657,60 @@ def make_handler(ctx: PosAppContext):
                     self._send_json({"ok": True, **res, "status": self._status_payload()})
                     return
 
+                if path == "/api/pos/undo-transaction":
+                    target_type = str(body.get("target_type") or "").strip()
+                    local_id = int(body.get("id") or 0)
+                    target = ctx.db.get_undo_target(reg_id, target_type, local_id)
+
+                    if target.get("has_pending_sync"):
+                        res = ctx.db.undo_local_entry(reg_id, target_type, local_id)
+                        self._send_json({"ok": True, **res, "status": self._status_payload()})
+                        return
+
+                    remote = ctx.sync.undo_remote_entry(
+                        target_type,
+                        server_id=target.get("server_id"),
+                        client_uuid=target.get("client_uuid"),
+                    )
+                    if remote["status"] == "exported_to_bexio":
+                        ctx.db.mark_exported_to_bexio(target_type, local_id)
+                        self._send_json(
+                            {
+                                "ok": False,
+                                "error": remote["error"],
+                                "exported_to_bexio": True,
+                                "status": self._status_payload(),
+                            },
+                            status=422,
+                        )
+                        return
+                    if remote["status"] == "error":
+                        self._send_json(
+                            {"ok": False, "error": remote["error"], "status": self._status_payload()},
+                            status=422,
+                        )
+                        return
+
+                    if remote["status"] == "undone":
+                        srv_reg = remote.get("cash_register") or {}
+                        res = ctx.db.undo_local_entry(
+                            reg_id,
+                            target_type,
+                            local_id,
+                            server_already_undone=True,
+                            authoritative_balance=srv_reg.get("amount"),
+                        )
+                    else:
+                        # Offline: revert locally and enqueue undo event for server sync
+                        res = ctx.db.undo_local_entry(
+                            reg_id,
+                            target_type,
+                            local_id,
+                            server_already_undone=False,
+                        )
+                    self._send_json({"ok": True, **res, "status": self._status_payload()})
+                    return
+
                 self._send_json({"ok": False, "error": "Not found"}, status=404)
             except PermissionError as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=401)

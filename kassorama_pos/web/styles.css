@@ -775,6 +775,14 @@ button:disabled {
   background: #FEF2F2;
 }
 
+.tx-undo-btn {
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .cart-footer {
   background: #E5E7EB;
   padding: 14px 16px;

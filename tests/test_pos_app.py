@@ -34,6 +34,11 @@ class MockKassoramaServer:
         self.register_amount = 100.0
         self.synced_events = []
         self.synced_uuids = set()
+        self.undo_calls = []
+        self.exported_order_server_ids = set()
+        self.exported_tx_server_ids = set()
+        self.recent_orders = []
+        self.recent_transactions = []
         self.printed_receipts = []
         self.drawer_opens = 0
         self.terminal_calls = []
@@ -225,8 +230,8 @@ class MockKassoramaServer:
                                     "image_checksum": None,
                                 },
                             ],
-                            "recent_orders": [],
-                            "recent_transactions": [],
+                            "recent_orders": outer.recent_orders,
+                            "recent_transactions": outer.recent_transactions,
                         },
                     )
                 elif parsed.path in ("/mock/espresso.png", "/mock/shirt-m.png"):
@@ -287,6 +292,10 @@ class MockKassoramaServer:
                             outer.register_amount = round(outer.register_amount - float(pl["amount"]), 2)
                         elif et == "cash_count":
                             outer.register_amount = round(float(pl["total_counted"]), 2)
+                        elif et == "undo_order":
+                            outer.undo_calls.append(("sync_undo_order", pl))
+                        elif et == "undo_transaction":
+                            outer.undo_calls.append(("sync_undo_transaction", pl))
                         results.append(
                             {
                                 "client_uuid": uid,
@@ -299,6 +308,54 @@ class MockKassoramaServer:
                         {
                             "ok": True,
                             "results": results,
+                            "cash_register": {"id": 1, "name": "Empfang", "amount": outer.register_amount},
+                        },
+                    )
+                    return
+
+                if parsed.path == "/api/v1/pos/undo":
+                    outer.undo_calls.append(("undo", body))
+                    ttype = body.get("target_type")
+                    sid = body.get("server_id")
+                    if ttype == "order" and sid in outer.exported_order_server_ids:
+                        self._send(
+                            422,
+                            {
+                                "ok": False,
+                                "exported_to_bexio": True,
+                                "error": "Bereits nach Bexio exportiert.",
+                            },
+                        )
+                        return
+                    if ttype == "transaction" and sid in outer.exported_tx_server_ids:
+                        self._send(
+                            422,
+                            {
+                                "ok": False,
+                                "exported_to_bexio": True,
+                                "error": "Bereits nach Bexio exportiert.",
+                            },
+                        )
+                        return
+                    # Adjust mock register amount for matching recent orders / transactions
+                    if ttype == "order":
+                        for o in list(outer.recent_orders):
+                            if o["id"] == sid or (body.get("client_uuid") and o.get("client_uuid") == body.get("client_uuid")):
+                                if o.get("payment_method") == "cash":
+                                    cash_paid = max(float(o["total_amount"]) - float(o.get("voucher_amount") or 0), 0.0)
+                                    outer.register_amount = round(outer.register_amount - cash_paid, 2)
+                                outer.recent_orders.remove(o)
+                    elif ttype == "transaction":
+                        for t in list(outer.recent_transactions):
+                            if t["id"] == sid or (body.get("client_uuid") and t.get("client_uuid") == body.get("client_uuid")):
+                                if t.get("transaction_type") == "removal":
+                                    outer.register_amount = round(outer.register_amount + float(t["amount"]), 2)
+                                outer.recent_transactions.remove(t)
+                    self._send(
+                        200,
+                        {
+                            "ok": True,
+                            "status": "undone",
                             "cash_register": {"id": 1, "name": "Empfang", "amount": outer.register_amount},
                         },
                     )
@@ -617,6 +674,184 @@ class PosEndToEndTest(unittest.TestCase):
         self.assertAlmostEqual(round_chf_05(4.185), 4.20, places=2)
         self.assertAlmostEqual(round_chf_05(4.12), 4.10, places=2)
         self.assertAlmostEqual(round_chf_05(4.13), 4.15, places=2)
+
+    def test_undo_can_delete_flags_and_online_offline_undo_flows(self):
+        self._login()
+
+        # Populate server bootstrap with exported & unexported orders/transactions
+        self.mock_srv.register_amount = 109.0
+        self.mock_srv.recent_orders = [
+            {
+                "id": 501,
+                "client_uuid": "srv-ord-cash",
+                "cash_register_id": 1,
+                "status": "completed",
+                "total_amount": 9.0,
+                "discount": 0.0,
+                "voucher": "",
+                "voucher_code": "",
+                "voucher_amount": 0.0,
+                "payment_method": "cash",
+                "user_name": "Max Muster",
+                "exported_to_bexio": False,
+                "created_at": "2026-12-08T10:00:00+01:00",
+                "updated_at": "2026-12-08T10:00:00+01:00",
+                "items": [
+                    {
+                        "article_id": 101,
+                        "variant_id": None,
+                        "article_name": "Espresso",
+                        "variant_name": None,
+                        "quantity": 2,
+                        "unit_price": 4.5,
+                        "gross_price": 9.0,
+                        "discount": 0.0,
+                        "net_price": 9.0,
+                        "tax_rate": 8.1,
+                        "price_type": "fixed",
+                    }
+                ],
+            },
+            {
+                "id": 502,
+                "client_uuid": "srv-ord-exported",
+                "cash_register_id": 1,
+                "status": "completed",
+                "total_amount": 4.0,
+                "discount": 0.0,
+                "voucher": "",
+                "voucher_code": "",
+                "voucher_amount": 0.0,
+                "payment_method": "card",
+                "user_name": "Max Muster",
+                "exported_to_bexio": True,
+                "created_at": "2026-12-08T09:00:00+01:00",
+                "updated_at": "2026-12-08T09:00:00+01:00",
+                "items": [],
+            },
+        ]
+        self.mock_srv.recent_transactions = [
+            {
+                "id": 601,
+                "client_uuid": "srv-tx-rem",
+                "cash_register_id": 1,
+                "transaction_type": "removal",
+                "amount": 10.0,
+                "description": "Support",
+                "user_name": "Max Muster",
+                "exported_to_bexio": False,
+                "created_at": "2026-12-08T10:05:00+01:00",
+            },
+            {
+                "id": 602,
+                "client_uuid": "srv-tx-tr-to",
+                "cash_register_id": 1,
+                "transaction_type": "transfer to",
+                "amount": 15.0,
+                "description": "Transfer nach Cafe",
+                "user_name": "Max Muster",
+                "exported_to_bexio": False,
+                "created_at": "2026-12-08T10:06:00+01:00",
+            },
+            {
+                "id": 603,
+                "client_uuid": "srv-tx-tr-from",
+                "cash_register_id": 1,
+                "transaction_type": "transfer from",
+                "amount": 15.0,
+                "description": "Transfer von Cafe",
+                "user_name": "Max Muster",
+                "exported_to_bexio": False,
+                "created_at": "2026-12-08T10:07:00+01:00",
+            },
+            {
+                "id": 604,
+                "client_uuid": "srv-tx-rec",
+                "cash_register_id": 1,
+                "transaction_type": "reconciliation",
+                "amount": -0.5,
+                "description": "Kassensturz",
+                "user_name": "Max Muster",
+                "exported_to_bexio": False,
+                "created_at": "2026-12-08T10:08:00+01:00",
+            },
+        ]
+
+        res = self.sync.sync_now(download_images_async=False)
+        self.assertTrue(res["ok"])
+
+        tx_resp = requests.get(f"{self.local_server.url}/api/pos/transactions").json()
+        rows_by_uuid = {r["client_uuid"]: r for g in tx_resp["history_by_day"] for r in g["rows"]}
+
+        self.assertTrue(rows_by_uuid["srv-ord-cash"]["can_delete"])
+        self.assertFalse(rows_by_uuid["srv-ord-exported"]["can_delete"])
+        self.assertTrue(rows_by_uuid["srv-tx-rem"]["can_delete"])
+        self.assertFalse(rows_by_uuid["srv-tx-tr-to"]["can_delete"])
+        self.assertFalse(rows_by_uuid["srv-tx-tr-from"]["can_delete"])
+        self.assertFalse(rows_by_uuid["srv-tx-rec"]["can_delete"])
+
+        # Online undo of synced cash order -> balance 109 - 9 = 100
+        u1 = requests.post(
+            f"{self.local_server.url}/api/pos/undo-transaction",
+            json={"target_type": "order", "id": rows_by_uuid["srv-ord-cash"]["id"]},
+        )
+        self.assertEqual(u1.status_code, 200)
+        self.assertAlmostEqual(self.db.get_primary_register()["amount"], 100.0, places=2)
+        self.assertAlmostEqual(self.mock_srv.register_amount, 100.0, places=2)
+
+        # If server reports removal was exported to Bexio in the meantime -> 422 and locally marked exported
+        self.mock_srv.exported_tx_server_ids.add(601)
+        u_blocked = requests.post(
+            f"{self.local_server.url}/api/pos/undo-transaction",
+            json={"target_type": "transaction", "id": rows_by_uuid["srv-tx-rem"]["id"]},
+        )
+        self.assertEqual(u_blocked.status_code, 422)
+        self.assertTrue(u_blocked.json()["exported_to_bexio"])
+
+        tx_resp2 = requests.get(f"{self.local_server.url}/api/pos/transactions").json()
+        rows_by_uuid2 = {r["client_uuid"]: r for g in tx_resp2["history_by_day"] for r in g["rows"]}
+        self.assertFalse(rows_by_uuid2["srv-tx-rem"]["can_delete"])
+
+        # Offline creation + offline undo cancels pending sync_queue item cleanly
+        self.mock_srv.online = False
+        requests.post(f"{self.local_server.url}/api/pos/add-article", json={"article_id": 101})  # 4.50
+        pay = requests.post(
+            f"{self.local_server.url}/api/pos/process-payment",
+            json={"payment_method": "cash", "amount_tendered": 5.0},
+        )
+        self.assertEqual(pay.status_code, 200)
+        self.assertAlmostEqual(self.db.get_primary_register()["amount"], 104.50, places=2)
+        self.assertEqual(self.db.count_pending_sync_events(), 1)
+
+        local_order_id = pay.json()["order_id"]
+        u_off = requests.post(
+            f"{self.local_server.url}/api/pos/undo-transaction",
+            json={"target_type": "order", "id": local_order_id},
+        )
+        self.assertEqual(u_off.status_code, 200)
+        self.assertAlmostEqual(self.db.get_primary_register()["amount"], 100.0, places=2)
+        self.assertEqual(self.db.count_pending_sync_events(), 0)
+
+        # Offline withdrawal + offline undo adds cash back and cancels queue item
+        wd = requests.post(
+            f"{self.local_server.url}/api/pos/withdraw-cash",
+            json={"amount": 20.0, "reason": "Offline Removal"},
+        )
+        self.assertEqual(wd.status_code, 200)
+        self.assertAlmostEqual(self.db.get_primary_register()["amount"], 80.0, places=2)
+        self.assertEqual(self.db.count_pending_sync_events(), 1)
+
+        tx_resp3 = requests.get(f"{self.local_server.url}/api/pos/transactions").json()
+        offline_wd_row = [r for g in tx_resp3["history_by_day"] for r in g["rows"] if r["details"] == "Offline Removal"][0]
+        self.assertTrue(offline_wd_row["can_delete"])
+
+        u_wd = requests.post(
+            f"{self.local_server.url}/api/pos/undo-transaction",
+            json={"target_type": "transaction", "id": offline_wd_row["id"]},
+        )
+        self.assertEqual(u_wd.status_code, 200)
+        self.assertAlmostEqual(self.db.get_primary_register()["amount"], 100.0, places=2)
+        self.assertEqual(self.db.count_pending_sync_events(), 0)
 
 
 if __name__ == "__main__":

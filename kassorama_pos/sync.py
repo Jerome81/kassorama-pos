@@ -155,6 +155,68 @@ class SyncManager:
             self.last_error = None
         return {"pushed": pushed, "online": True}
 
+    def undo_remote_entry(
+        self,
+        target_type: str,
+        *,
+        server_id: Optional[int] = None,
+        client_uuid: Optional[str] = None,
+        timeout: tuple[int, int] = (4, 10),
+    ) -> Dict[str, Any]:
+        """Request immediate server-side undo for an already-synced order or removal transaction."""
+        reg_id = self.config.cash_register_id
+        base = self.config.server_url.strip().rstrip("/")
+        if not reg_id or not base:
+            return {"status": "offline", "error": "Server nicht konfiguriert"}
+
+        url = f"{base}/api/v1/pos/undo"
+        try:
+            resp = requests.post(
+                url,
+                headers={**self._headers(), "Content-Type": "application/json"},
+                json={
+                    "cash_register_id": reg_id,
+                    "target_type": target_type,
+                    "server_id": server_id,
+                    "client_uuid": client_uuid,
+                },
+                timeout=timeout,
+            )
+            if resp.status_code == 401:
+                with self._lock:
+                    self.online = False
+                    self.last_error = "Ungültiger API-Token"
+                return {"status": "error", "error": "Ungültiger API-Token (401)"}
+            if resp.status_code == 422:
+                body = resp.json() if resp.content else {}
+                with self._lock:
+                    self.online = True
+                    self.last_error = None
+                if body.get("exported_to_bexio"):
+                    return {
+                        "status": "exported_to_bexio",
+                        "error": body.get("error") or "Bereits nach Bexio exportiert.",
+                    }
+                return {
+                    "status": "error",
+                    "error": body.get("error") or "Transaktion konnte nicht rückgängig gemacht werden.",
+                }
+            resp.raise_for_status()
+            body = resp.json()
+            with self._lock:
+                self.online = True
+                self.last_error = None
+            return {
+                "status": "undone",
+                "cash_register": body.get("cash_register"),
+            }
+        except Exception as exc:
+            logger.warning("Remote undo failed (offline?): %s", exc)
+            with self._lock:
+                self.online = False
+                self.last_error = str(exc)
+            return {"status": "offline", "error": str(exc)}
+
     def sync_now(self, *, download_images_async: bool = True, timeout: tuple[int, int] = (4, 15)) -> Dict[str, Any]:
         """Full sync: push pending outbox first, then download fresh bootstrap snapshot & cache images."""
         reg_id = self.config.cash_register_id

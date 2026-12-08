@@ -23,6 +23,8 @@
     printTimeoutId: null,
     printIntervalId: null,
     printInFlight: false,
+    // Undo confirmation modal
+    pendingUndoTarget: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1466,6 +1468,7 @@
             <table class="tx-table">
               <thead>
                 <tr>
+                  <th style="width:48px;"></th>
                   <th>Zahlart</th>
                   <th>Benutzer</th>
                   <th>Details</th>
@@ -1482,6 +1485,17 @@
                   .map(
                     (r) => `
                   <tr>
+                    <td style="text-align:center; white-space:nowrap; padding:8px;">
+                      ${
+                        r.can_delete
+                          ? `<button type="button" class="trash-btn tx-undo-btn" data-target-type="${escapeHtml(r.type)}" data-target-id="${r.id}" data-target-summary="${escapeHtml(r.display_type + ' (' + fmt(r.net_amount) + ' CHF)')}" title="Transaktion rückgängig machen">
+                               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                                 <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                               </svg>
+                             </button>`
+                          : ''
+                      }
+                    </td>
                     <td>
                       <div class="fw-bold">${escapeHtml(r.display_type)}</div>
                       <div class="text-muted" style="font-size:11px;">${escapeHtml(r.time_label)}</div>
@@ -1515,6 +1529,12 @@
       )
       .join('');
 
+    host.querySelectorAll('.tx-undo-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openUndoConfirmModal(btn.dataset.targetType, Number(btn.dataset.targetId), btn.dataset.targetSummary || '');
+      });
+    });
+
     host.querySelectorAll('.tx-reprint-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -1533,6 +1553,46 @@
         }
       });
     });
+  }
+
+  function openUndoConfirmModal(targetType, targetId, summary) {
+    state.pendingUndoTarget = { targetType, targetId };
+    $('undo-confirm-summary').textContent = summary
+      ? `Möchten Sie "${summary}" wirklich rückgängig machen?`
+      : 'Möchten Sie diese Transaktion wirklich rückgängig machen?';
+    $('undo-confirm-btn').disabled = false;
+    $('undo-confirm-btn').textContent = 'Rückgängig machen';
+    $('modal-confirm-undo').classList.remove('hidden');
+  }
+
+  function closeUndoConfirmModal() {
+    $('modal-confirm-undo').classList.add('hidden');
+    state.pendingUndoTarget = null;
+  }
+
+  async function confirmUndoTransaction() {
+    const target = state.pendingUndoTarget;
+    if (!target) return;
+    const btn = $('undo-confirm-btn');
+    btn.disabled = true;
+    btn.textContent = 'Wird gelöscht...';
+    try {
+      const res = await api('/api/pos/undo-transaction', {
+        method: 'POST',
+        body: { target_type: target.targetType, id: target.targetId },
+      });
+      closeUndoConfirmModal();
+      if (res.data && res.data.status) renderStatus(res.data.status);
+      if (res.ok && res.data.ok) {
+        showFlash(res.data.message || 'Transaktion rückgängig gemacht.', 'notice');
+      } else {
+        showFlash(res.data?.error || 'Transaktion konnte nicht rückgängig gemacht werden.', 'alert');
+      }
+      await openTransactionsView();
+    } catch (_) {
+      closeUndoConfirmModal();
+      showFlash('Fehler beim Rückgängigmachen der Transaktion.', 'alert');
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1663,6 +1723,8 @@
       });
     });
     $('transactions-back-btn').addEventListener('click', openPosView);
+    $('undo-cancel-btn').addEventListener('click', closeUndoConfirmModal);
+    $('undo-confirm-btn').addEventListener('click', confirmUndoTransaction);
 
     // Global Escape handler for modals
     document.addEventListener('keydown', (e) => {
@@ -1670,6 +1732,7 @@
         $('modal-variant').classList.add('hidden');
         $('modal-restore').classList.add('hidden');
         $('modal-settings').classList.add('hidden');
+        closeUndoConfirmModal();
       }
     });
 
