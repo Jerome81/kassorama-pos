@@ -198,11 +198,15 @@ button:disabled {
   color: #FFFFFF;
 }
 
+.nav-logout-btn {
+  gap: 8px;
+  padding: 8px 12px;
+}
+
 .nav-user-name {
-  color: #D1D5DB;
-  font-size: 14px;
+  color: inherit;
+  font-size: 15px;
   font-weight: 600;
-  padding-right: 4px;
 }
 
 /* Offline Banner */
@@ -675,8 +679,8 @@ button:disabled {
   position: sticky;
   top: 0;
   background: #F9FAFB;
-  padding: 9px 12px;
-  font-size: 11px;
+  padding: 12px 14px;
+  font-size: 13px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -695,7 +699,7 @@ button:disabled {
 }
 
 .pos-table td {
-  padding: 9px 12px;
+  padding: 14px 12px;
   vertical-align: middle;
 }
 
@@ -710,65 +714,72 @@ button:disabled {
 }
 
 .cart-item-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
   color: #111827;
 }
 
 .cart-item-variant {
-  font-size: 12px;
+  font-size: 14px;
   color: #6B7280;
+  margin-top: 2px;
 }
 
 .cart-item-unit {
-  font-size: 12px;
+  font-size: 14px;
   color: #6B7280;
+  margin-top: 2px;
 }
 
 .qty-controls {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .qty-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
   background: #E5E7EB;
-  color: #374151;
+  color: #1F2937;
   font-weight: 800;
-  font-size: 15px;
+  font-size: 24px;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background 0.12s, transform 0.08s;
 }
 
 .qty-btn:hover { background: #D1D5DB; }
+.qty-btn:active { transform: scale(0.94); }
 
 .qty-val {
-  min-width: 24px;
+  min-width: 30px;
   text-align: center;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
 }
 
 .price-strike {
-  font-size: 11px;
+  font-size: 13px;
   color: #9CA3AF;
   text-decoration: line-through;
 }
 
 .price-disc {
-  font-size: 11px;
+  font-size: 13px;
   color: #16A34A;
   font-weight: 700;
 }
 
 .price-net {
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 700;
   color: #111827;
+  white-space: nowrap;
 }
 
 .trash-btn {
@@ -780,6 +791,21 @@ button:disabled {
 .trash-btn:hover {
   color: #DC2626;
   background: #FEF2F2;
+}
+
+.cart-trash-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, color 0.12s, transform 0.08s;
+}
+
+.cart-trash-btn:active {
+  transform: scale(0.94);
 }
 
 .tx-undo-btn {

@@ -27,12 +27,12 @@
         <button id="nav-cash-count" class="nav-link" type="button">Kassensturz</button>
         <button id="nav-withdraw" class="nav-link" type="button">Bargeld Entnehmen</button>
         <span class="nav-divider"></span>
-        <button id="nav-logout-btn" class="nav-icon-btn" type="button" title="Abmelden">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <button id="nav-logout-btn" class="nav-icon-btn nav-logout-btn" type="button" title="Abmelden">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12 9l-3 3m0 0 3 3m-3-3h12.75" />
           </svg>
+          <span id="nav-user-name" class="nav-user-name"></span>
         </button>
-        <span id="nav-user-name" class="nav-user-name"></span>
         <button id="nav-settings-btn" class="nav-icon-btn" type="button" title="Einstellungen">&#9881;</button>
         <button id="nav-fullscreen-btn" class="nav-icon-btn" type="button" title="Vollbild umschalten (F11)">&#x26F6;</button>
       </div>
@@ -112,7 +112,7 @@
                       <th>Artikel</th>
                       <th class="right">Menge</th>
                       <th class="right">Total</th>
-                      <th class="right" style="width:42px;"></th>
+                      <th class="right" style="width:60px;"></th>
                     </tr>
                   </thead>
                   <tbody id="cart-items-body"></tbody>
