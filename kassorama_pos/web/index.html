@@ -136,7 +136,7 @@
               </div>
             </div>
 
-            <form id="pos-search-form" class="search-bar-card">
+            <form id="pos-search-form" class="search-bar-card" data-allow-enter-submit="true">
               <input id="pos-search-input" class="input" type="text" placeholder="Barcode scannen oder SKU eingeben" autocomplete="off">
               <button class="btn btn-dark" type="submit" style="padding: 9px 20px;">Hinzufügen</button>
             </form>
@@ -303,39 +303,39 @@
 
       <!-- 5. Kassensturz View -->
       <section id="view-cash-count" class="view scrollable hidden">
-        <div class="page-container" style="max-width: 900px;">
+        <div class="page-container cash-count-container">
           <div class="page-header">
             <h1 id="cash-count-title" class="page-title">Kassensturz</h1>
-            <button id="cash-count-back-btn" type="button" class="btn btn-secondary">Zurück</button>
+            <button id="cash-count-back-btn" type="button" class="btn btn-secondary page-back-btn">Zurück</button>
           </div>
-          <div class="panel-card" style="padding: 28px;">
-            <div style="text-align:center; margin-bottom:24px;">
-              <div class="text-muted" style="font-size:16px;">Aktueller Kassenstand (System)</div>
-              <div id="cash-count-expected" style="font-size:36px; font-weight:800; color:var(--brand-dark);">0.00 CHF</div>
+          <div class="panel-card cash-count-card">
+            <div class="cash-count-expected-box">
+              <div class="text-muted cash-count-expected-label">Aktueller Kassenstand (System)</div>
+              <div id="cash-count-expected" class="cash-count-expected-val">0.00 CHF</div>
             </div>
 
             <div class="denom-grid">
               <div>
-                <h3 style="font-size:19px; font-weight:800; border-bottom:1px solid #E5E7EB; padding-bottom:8px; margin-bottom:14px;">Noten</h3>
+                <h3 class="denom-section-title">Noten</h3>
                 <div id="denom-bills"></div>
               </div>
               <div>
-                <h3 style="font-size:19px; font-weight:800; border-bottom:1px solid #E5E7EB; padding-bottom:8px; margin-bottom:14px;">Münzen</h3>
+                <h3 class="denom-section-title">Münzen</h3>
                 <div id="denom-coins"></div>
               </div>
             </div>
 
-            <div style="margin-top:24px; padding-top:20px; border-top:1px solid #E5E7EB;">
-              <div class="payment-row" style="margin-bottom:10px;">
-                <span style="font-size:20px; font-weight:700; color:#4B5563;">Gezählter Betrag:</span>
-                <span id="cash-count-total" style="font-size:36px; font-weight:800; color:#CA8A04;">0.00 CHF</span>
+            <div class="cash-count-footer">
+              <div class="payment-row" style="margin-bottom:14px;">
+                <span class="cash-count-summary-label">Gezählter Betrag:</span>
+                <span id="cash-count-total" class="cash-count-summary-val">0.00 CHF</span>
               </div>
-              <div class="payment-row" style="margin-bottom:24px;">
-                <span class="text-muted fw-bold">Differenz:</span>
-                <span id="cash-count-diff" style="font-size:22px; font-weight:800; color:#9CA3AF;">0.00 CHF</span>
+              <div class="payment-row" style="margin-bottom:28px;">
+                <span class="text-muted cash-count-diff-label">Differenz:</span>
+                <span id="cash-count-diff" class="cash-count-diff-val">0.00 CHF</span>
               </div>
               <div style="text-align:center;">
-                <button id="cash-count-submit-btn" type="button" class="btn btn-green" style="font-size:19px; padding:14px 44px;">Kassensturz verbuchen</button>
+                <button id="cash-count-submit-btn" type="button" class="btn btn-green cash-count-submit-btn">Kassensturz verbuchen</button>
               </div>
             </div>
           </div>
@@ -343,39 +343,41 @@
       </section>
 
       <!-- 6. Bargeld Entnehmen View -->
-      <section id="view-withdraw" class="view hidden">
-        <div class="center-card-wrap">
-          <div class="center-card">
-            <h1 style="font-size:28px; font-weight:800; text-align:center; margin-bottom:8px;">Bargeld entnehmen</h1>
-            <p class="text-muted" style="text-align:center; margin-bottom:24px;">
-              Aktueller Kassenstand:
-              <strong id="withdraw-current-balance" style="color:var(--brand-dark);">0.00 CHF</strong>
-            </p>
+      <section id="view-withdraw" class="view scrollable hidden">
+        <div class="page-container withdraw-container">
+          <div class="page-header">
+            <h1 class="page-title">Bargeld entnehmen</h1>
+          </div>
+          <div class="panel-card withdraw-card">
+            <div class="withdraw-balance-box">
+              <div class="text-muted withdraw-balance-label">Aktueller Kassenstand</div>
+              <strong id="withdraw-current-balance" class="withdraw-balance-val">0.00 CHF</strong>
+            </div>
 
-            <div style="display:flex; flex-direction:column; gap:16px;">
+            <div class="withdraw-form-stack">
               <div>
-                <label class="label">Betrag (CHF)</label>
-                <input id="withdraw-amount-input" type="number" step="0.05" min="0" class="input" style="font-size:20px; padding:12px;" placeholder="0.00">
+                <label class="label withdraw-label">Betrag (CHF)</label>
+                <input id="withdraw-amount-input" type="number" step="0.05" min="0" class="input withdraw-amount-input" placeholder="0.00">
               </div>
 
               <div>
-                <label class="label">Vorlagen</label>
-                <div style="display:flex; gap:8px; margin-bottom:12px;">
-                  <button type="button" class="btn btn-secondary withdraw-preset" data-reason="Abschöpfen" style="padding:6px 12px; font-size:12px;">Abschöpfen</button>
-                  <button type="button" class="btn btn-secondary withdraw-preset" data-reason="Support" style="padding:6px 12px; font-size:12px;">Support</button>
+                <label class="label withdraw-label">Vorlagen</label>
+                <div class="withdraw-presets-row">
+                  <button type="button" class="btn btn-secondary withdraw-preset withdraw-preset-btn" data-reason="Abschöpfen">Abschöpfen</button>
+                  <button type="button" class="btn btn-secondary withdraw-preset withdraw-preset-btn" data-reason="Support">Support</button>
                 </div>
-                <label class="label">Grund</label>
-                <input id="withdraw-reason-input" type="text" class="input" placeholder="z.B. Bankeinzahlung">
+                <label class="label withdraw-label">Grund</label>
+                <input id="withdraw-reason-input" type="text" class="input withdraw-reason-input" placeholder="z.B. Bankeinzahlung">
               </div>
 
               <div id="withdraw-transfers-box" class="hidden">
-                <label class="label">Transfer an andere Kasse</label>
-                <div id="withdraw-transfers-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+                <label class="label withdraw-label">Transfer an andere Kasse</label>
+                <div id="withdraw-transfers-list" class="withdraw-transfers-list"></div>
               </div>
 
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:8px;">
-                <button id="withdraw-cancel-btn" type="button" class="btn btn-secondary" style="padding:12px;">Abbrechen</button>
-                <button id="withdraw-submit-btn" type="button" class="btn btn-danger-soft" style="padding:12px;">Entnehmen</button>
+              <div class="withdraw-actions-grid">
+                <button id="withdraw-cancel-btn" type="button" class="btn btn-secondary withdraw-action-btn">Abbrechen</button>
+                <button id="withdraw-submit-btn" type="button" class="btn btn-danger-soft withdraw-action-btn">Entnehmen</button>
               </div>
             </div>
           </div>
@@ -387,7 +389,7 @@
         <div class="page-container">
           <div class="page-header">
             <h1 id="transactions-title" class="page-title">Transaktionen</h1>
-            <button id="transactions-back-btn" type="button" class="btn btn-secondary">Zurück</button>
+            <button id="transactions-back-btn" type="button" class="btn btn-secondary page-back-btn">Zurück</button>
           </div>
           <div id="transactions-content"></div>
         </div>
@@ -521,11 +523,15 @@
     <div class="modal-box" style="text-align:center;">
       <h3 class="modal-title" style="font-size:24px;">Quittung Drucken</h3>
       <p id="print-receipt-summary" class="text-muted" style="font-size:14px; margin-bottom:16px;">Transaktion erfolgreich abgeschlossen.</p>
+      <div id="print-receipt-change-box" class="hidden" style="background:#FEFCE8; border:2px solid #FACC15; border-radius:12px; padding:16px; margin-bottom:16px;">
+        <div style="font-size:12px; font-weight:700; color:#854D0E; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Rückgeld</div>
+        <div style="font-size:36px; font-weight:900; color:var(--brand-dark);">CHF <span id="print-receipt-change-amount">0.00</span></div>
+      </div>
       <div style="margin-bottom:20px;">
         <div class="progress-track">
           <div id="print-receipt-progress" class="progress-bar"></div>
         </div>
-        <div class="text-muted" style="font-size:12px; margin-top:6px;">Schliesst automatisch in <span id="print-receipt-countdown">5</span>s</div>
+        <div class="text-muted" style="font-size:12px; margin-top:6px;">Schliesst automatisch in <span id="print-receipt-countdown">10</span>s</div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
         <button id="print-cancel-btn" type="button" class="btn btn-secondary" style="padding:12px;">Abbrechen</button>
@@ -536,12 +542,12 @@
 
   <!-- Confirm Undo Transaction Modal -->
   <div id="modal-confirm-undo" class="modal-backdrop hidden">
-    <div class="modal-box" style="text-align:center;">
-      <h3 class="modal-title" style="font-size:22px;">Transaktion rückgängig machen?</h3>
-      <p id="undo-confirm-summary" class="text-muted" style="font-size:15px; margin-bottom:20px;"></p>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-        <button id="undo-cancel-btn" type="button" class="btn btn-secondary" style="padding:12px;">Abbrechen</button>
-        <button id="undo-confirm-btn" type="button" class="btn btn-danger" style="padding:12px;">Rückgängig machen</button>
+    <div class="modal-box" style="max-width:520px; text-align:center;">
+      <h3 class="modal-title" style="font-size:24px;">Transaktion rückgängig machen?</h3>
+      <p id="undo-confirm-summary" class="text-muted" style="font-size:17px; margin-bottom:24px;"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <button id="undo-cancel-btn" type="button" class="btn btn-secondary" style="min-height:54px; padding:14px; font-size:17px;">Abbrechen</button>
+        <button id="undo-confirm-btn" type="button" class="btn btn-danger" style="min-height:54px; padding:14px; font-size:17px;">Rückgängig machen</button>
       </div>
     </div>
   </div>

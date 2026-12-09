@@ -1418,11 +1418,11 @@ class PosDatabase:
                 voucher_parts.append(f"Betrag: CHF {v_amt:.2f}")
             voucher_info = " - ".join(voucher_parts)
 
-            if amount_tendered is not None and str(amount_tendered).strip() != "":
+            if payment_method == "cash" and amount_tendered is not None and str(amount_tendered).strip() != "":
                 tendered = round(float(str(amount_tendered).replace(",", ".")), 2)
             else:
                 tendered = to_pay
-            change = round(max(tendered - to_pay, 0.0), 2)
+            change = round(max(tendered - to_pay, 0.0), 2) if payment_method == "cash" else 0.0
 
             if payment_method == "cash" and tendered + 0.001 < to_pay:
                 raise ValueError("Betrag ist weniger als das Total!")
@@ -1505,7 +1505,7 @@ class PosDatabase:
 
             receipt_data = self.build_receipt_data_for_order(order_id)
             notice_msg = "Transaktion abgeschlossen!"
-            if payment_method == "cash":
+            if payment_method == "cash" and change > 0:
                 notice_msg += f" Rückgeld: CHF {change:.2f}"
 
             return {

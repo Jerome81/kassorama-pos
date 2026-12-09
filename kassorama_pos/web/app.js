@@ -761,16 +761,18 @@
   // Variant Modal
   function openVariantModal(article, variants) {
     $('variant-modal-title').textContent = `Variante auswählen: ${article.name}`;
-    const hasImages = (variants || []).some((v) => v.display_image_url);
+    const fallbackImageUrl = article?.display_image_url || '';
+    const hasImages = Boolean(fallbackImageUrl) || (variants || []).some((v) => v.display_image_url);
     const grid = $('variant-modal-grid');
     grid.innerHTML = (variants || [])
-      .map(
-        (v) => `
+      .map((v) => {
+        const imgUrl = v.display_image_url || fallbackImageUrl;
+        return `
         <button type="button" class="variant-card" data-variant-id="${v.id}">
           ${
             hasImages
-              ? `<div class="product-img-box" style="height:68px;">
-                   ${v.display_image_url ? `<img src="${escapeHtml(v.display_image_url)}" alt="${escapeHtml(v.name)}">` : '<span>Kein Bild</span>'}
+              ? `<div class="variant-img-box">
+                   ${imgUrl ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(v.name)}">` : '<span>Kein Bild</span>'}
                  </div>`
               : ''
           }
@@ -778,8 +780,8 @@
           ${v.barcode ? `<div style="font-size:11px; color:#9CA3AF; margin-bottom:4px;">${escapeHtml(v.barcode)}</div>` : ''}
           <div class="product-price" style="font-size:14px; font-weight:800;">CHF ${fmt(v.price)}</div>
         </button>
-      `
-      )
+      `;
+      })
       .join('');
 
     grid.querySelectorAll('[data-variant-id]').forEach((btn) => {
@@ -1215,7 +1217,7 @@
     }
   }
 
-  // Print Receipt 5-second Countdown Modal
+  // Print Receipt 10-second Countdown Modal
   function clearPrintTimers() {
     if (state.printTimeoutId) clearTimeout(state.printTimeoutId);
     if (state.printIntervalId) clearInterval(state.printIntervalId);
@@ -1231,12 +1233,29 @@
   function openPrintReceiptModal(receiptData, summaryMsg) {
     state.pendingReceiptData = receiptData;
     state.printInFlight = false;
-    $('print-receipt-summary').textContent = summaryMsg || 'Transaktion erfolgreich abgeschlossen.';
+
+    const isCash = receiptData && receiptData.payment_method === 'cash';
+    const changeVal = Number(receiptData?.change || 0);
+    const changeBox = $('print-receipt-change-box');
+    if (changeBox) {
+      if (isCash && changeVal > 0) {
+        $('print-receipt-change-amount').textContent = fmt(changeVal);
+        changeBox.classList.remove('hidden');
+      } else {
+        changeBox.classList.add('hidden');
+      }
+    }
+
+    $('print-receipt-summary').textContent =
+      isCash && changeVal > 0
+        ? 'Transaktion erfolgreich abgeschlossen.'
+        : summaryMsg || 'Transaktion erfolgreich abgeschlossen.';
     $('print-confirm-btn').disabled = false;
     $('print-confirm-btn').textContent = 'Drucken';
     $('print-cancel-btn').disabled = false;
 
-    let rem = 5;
+    const durationSeconds = 10;
+    let rem = durationSeconds;
     $('print-receipt-countdown').textContent = String(rem);
     const bar = $('print-receipt-progress');
     bar.style.transition = 'none';
@@ -1245,7 +1264,7 @@
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        bar.style.transition = 'width 5s linear';
+        bar.style.transition = `width ${durationSeconds}s linear`;
         bar.style.width = '0%';
       });
     });
@@ -1259,7 +1278,7 @@
       closePrintModal();
       showFlash(summaryMsg, 'notice');
       await openPosView();
-    }, 5000);
+    }, durationSeconds * 1000);
   }
 
   async function confirmPrintReceipt() {
@@ -1295,9 +1314,9 @@
         (d) => `
         <div class="denom-row">
           <div class="denom-label">${d >= 10 ? d : fmt(d)} CHF</div>
-          <input type="number" min="0" step="1" placeholder="0" class="input denom-qty" data-denom="${d}" style="width:76px; padding:7px 9px;">
-          <span class="text-muted">&times;</span>
-          <input type="number" min="0" step="0.05" placeholder="0.00" class="input denom-total mono" data-denom="${d}" style="width:118px; padding:7px 9px; text-align:right;">
+          <input type="number" min="0" step="1" placeholder="0" class="input denom-qty" data-denom="${d}">
+          <span class="denom-times">&times;</span>
+          <input type="number" min="0" step="0.05" placeholder="0.00" class="input denom-total mono" data-denom="${d}">
         </div>
       `
       )
@@ -1391,7 +1410,7 @@
       list.innerHTML = others
         .map(
           (o) => `
-          <button type="button" class="btn" data-transfer-id="${o.id}" data-transfer-name="${escapeHtml(o.name)}" style="width:100%; justify-content:space-between; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; padding:11px 14px;">
+          <button type="button" class="btn withdraw-transfer-btn" data-transfer-id="${o.id}" data-transfer-name="${escapeHtml(o.name)}">
             <span>Nach ${escapeHtml(o.name)} verschieben</span>
             <span>&#8594;</span>
           </button>
@@ -1468,7 +1487,7 @@
             <table class="tx-table">
               <thead>
                 <tr>
-                  <th style="width:48px;"></th>
+                  <th style="width:62px;"></th>
                   <th>Zahlart</th>
                   <th>Benutzer</th>
                   <th>Details</th>
@@ -1485,11 +1504,11 @@
                   .map(
                     (r) => `
                   <tr>
-                    <td style="text-align:center; white-space:nowrap; padding:8px;">
+                    <td style="text-align:center; white-space:nowrap; padding:10px;">
                       ${
                         r.can_delete
                           ? `<button type="button" class="trash-btn tx-undo-btn" data-target-type="${escapeHtml(r.type)}" data-target-id="${r.id}" data-target-summary="${escapeHtml(r.display_type + ' (' + fmt(r.net_amount) + ' CHF)')}" title="Transaktion rückgängig machen">
-                               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
                                  <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
                                </svg>
                              </button>`
@@ -1498,22 +1517,22 @@
                     </td>
                     <td>
                       <div class="fw-bold">${escapeHtml(r.display_type)}</div>
-                      <div class="text-muted" style="font-size:11px;">${escapeHtml(r.time_label)}</div>
+                      <div class="text-muted tx-time">${escapeHtml(r.time_label)}</div>
                       ${!r.synced ? '<span class="sync-tag pending">Sync ausstehend</span>' : ''}
                     </td>
                     <td>${escapeHtml(r.user_name)}</td>
-                    <td style="max-width:340px;">
+                    <td style="min-width:220px;">
                       ${r.details_prefix ? `<strong>${escapeHtml(r.details_prefix)}</strong> ` : ''}${escapeHtml(r.details)}
                     </td>
-                    <td class="right">${r.subtotal !== null ? `${fmt(r.subtotal)} CHF` : '-'}</td>
-                    <td class="right text-red">${r.discount && r.discount > 0 ? `-${fmt(r.discount)} CHF` : '-'}</td>
-                    <td class="right text-orange">${r.voucher_amount && r.voucher_amount > 0 ? `-${fmt(r.voucher_amount)} CHF` : '-'}</td>
-                    <td class="right fw-bold">${fmt(r.net_amount)} CHF</td>
-                    <td class="right mono">${fmt(r.balance)} CHF</td>
+                    <td class="right" style="white-space:nowrap;">${r.subtotal !== null ? `${fmt(r.subtotal)} CHF` : '-'}</td>
+                    <td class="right text-red" style="white-space:nowrap;">${r.discount && r.discount > 0 ? `-${fmt(r.discount)} CHF` : '-'}</td>
+                    <td class="right text-orange" style="white-space:nowrap;">${r.voucher_amount && r.voucher_amount > 0 ? `-${fmt(r.voucher_amount)} CHF` : '-'}</td>
+                    <td class="right fw-bold" style="white-space:nowrap;">${fmt(r.net_amount)} CHF</td>
+                    <td class="right mono" style="white-space:nowrap;">${fmt(r.balance)} CHF</td>
                     <td class="right" style="white-space:nowrap;">
                       ${
                         r.type === 'order'
-                          ? `<button type="button" class="btn btn-primary tx-reprint-btn" data-order-id="${r.id}" style="padding:5px 10px; font-size:12px;">Quittung drucken</button>`
+                          ? `<button type="button" class="btn btn-primary tx-reprint-btn" data-order-id="${r.id}">Quittung drucken</button>`
                           : '-'
                       }
                     </td>
@@ -1627,7 +1646,7 @@
     $('pin-ok-btn').addEventListener('click', submitPin);
     $('pin-cancel-btn').addEventListener('click', closePinModal);
     $('pin-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submitPin();
+      if (e.key === 'Enter') e.preventDefault();
       if (e.key === 'Escape') closePinModal();
     });
 
@@ -1649,7 +1668,7 @@
     $('item-disc-cancel-btn').addEventListener('click', () => $('modal-item-discount').classList.add('hidden'));
     $('item-disc-ok-btn').addEventListener('click', submitItemDiscount);
     $('item-disc-value').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submitItemDiscount();
+      if (e.key === 'Enter') e.preventDefault();
       if (e.key === 'Escape') $('modal-item-discount').classList.add('hidden');
     });
 
@@ -1661,7 +1680,7 @@
     $('free-price-cancel-btn').addEventListener('click', () => $('modal-free-price').classList.add('hidden'));
     $('free-price-ok-btn').addEventListener('click', submitFreePrice);
     $('free-price-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submitFreePrice();
+      if (e.key === 'Enter') e.preventDefault();
       if (e.key === 'Escape') $('modal-free-price').classList.add('hidden');
     });
 
@@ -1674,7 +1693,7 @@
       parkOrderRequest({ name });
     });
     $('park-name-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') $('park-confirm-btn').click();
+      if (e.key === 'Enter') e.preventDefault();
       if (e.key === 'Escape') $('modal-park').classList.add('hidden');
     });
     $('restore-close-btn').addEventListener('click', () => $('modal-restore').classList.add('hidden'));
@@ -1726,15 +1745,34 @@
     $('undo-cancel-btn').addEventListener('click', closeUndoConfirmModal);
     $('undo-confirm-btn').addEventListener('click', confirmUndoTransaction);
 
-    // Global Escape handler for modals
+    // Global Escape handler for modals & Enter guard (only allow Enter in search boxes)
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const target = e.target;
+        if (target instanceof HTMLElement && target.tagName !== 'TEXTAREA') {
+          const isInput = target.tagName === 'INPUT';
+          const isSelect = target.tagName === 'SELECT';
+          if (isInput || isSelect) {
+            const type = isInput ? (target.getAttribute('type') || 'text').toLowerCase() : '';
+            if (!isInput || (type !== 'submit' && type !== 'button' && type !== 'reset' && type !== 'image')) {
+              const form = target.closest('form');
+              const allowEnter =
+                target.dataset.allowEnterSubmit === 'true' ||
+                (form && form.dataset.allowEnterSubmit === 'true');
+              if (!allowEnter) {
+                e.preventDefault();
+              }
+            }
+          }
+        }
+      }
       if (e.key === 'Escape') {
         $('modal-variant').classList.add('hidden');
         $('modal-restore').classList.add('hidden');
         $('modal-settings').classList.add('hidden');
         closeUndoConfirmModal();
       }
-    });
+    }, true);
 
     // Periodic status refresh so online/offline & pending badge stay live
     setInterval(async () => {

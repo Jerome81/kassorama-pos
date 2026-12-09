@@ -776,8 +776,8 @@ button:disabled {
 }
 
 .tx-undo-btn {
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 50px;
+  min-height: 50px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1247,7 +1247,7 @@ button:disabled {
 /* Kassensturz, Withdrawal, Transactions */
 .page-container {
   width: 100%;
-  max-width: 1100px;
+  max-width: none;
   margin: 0 auto;
 }
 
@@ -1255,33 +1255,247 @@ button:disabled {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 22px;
+  gap: 16px;
 }
 
 .page-title {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 800;
+  color: var(--brand-dark);
+}
+
+.page-back-btn {
+  min-height: 52px;
+  padding: 12px 28px;
+  font-size: 18px;
+  border-radius: 10px;
+}
+
+/* Kassensturz */
+.cash-count-card {
+  padding: 28px 36px;
+}
+
+.cash-count-expected-box {
+  text-align: center;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 18px 24px;
+  margin-bottom: 28px;
+}
+
+.cash-count-expected-label {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.cash-count-expected-val {
+  font-size: 44px;
+  font-weight: 900;
   color: var(--brand-dark);
 }
 
 .denom-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 32px;
+  gap: 48px;
+}
+
+.denom-section-title {
+  font-size: 24px;
+  font-weight: 800;
+  border-bottom: 2px solid #E5E7EB;
+  padding-bottom: 10px;
+  margin-bottom: 18px;
 }
 
 .denom-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 16px;
+  margin-bottom: 14px;
 }
 
 .denom-label {
-  width: 82px;
-  font-weight: 700;
+  width: 124px;
+  font-weight: 800;
   text-align: right;
-  font-size: 14px;
+  font-size: 21px;
+  flex-shrink: 0;
+}
+
+.denom-times {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.denom-qty {
+  flex: 1;
+  min-width: 100px;
+  height: 56px;
+  font-size: 24px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.denom-total {
+  flex: 1.4;
+  min-width: 150px;
+  height: 56px;
+  font-size: 24px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 10px;
+  text-align: right;
+}
+
+.cash-count-footer {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 2px solid #E5E7EB;
+}
+
+.cash-count-summary-label {
+  font-size: 24px;
+  font-weight: 700;
+  color: #4B5563;
+}
+
+.cash-count-summary-val {
+  font-size: 44px;
+  font-weight: 900;
+  color: #CA8A04;
+}
+
+.cash-count-diff-label {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.cash-count-diff-val {
+  font-size: 30px;
+  font-weight: 800;
+  color: #9CA3AF;
+}
+
+.cash-count-submit-btn {
+  min-height: 68px;
+  font-size: 23px;
+  padding: 16px 56px;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 560px;
+}
+
+/* Bargeld Entnehmen */
+.withdraw-card {
+  padding: 32px 36px;
+}
+
+.withdraw-balance-box {
+  text-align: center;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 20px 24px;
+  margin-bottom: 28px;
+}
+
+.withdraw-balance-label {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.withdraw-balance-val {
+  display: block;
+  font-size: 44px;
+  font-weight: 900;
+  color: var(--brand-dark);
+}
+
+.withdraw-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.withdraw-label {
+  font-size: 19px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.withdraw-amount-input {
+  height: 70px;
+  font-size: 34px;
+  font-weight: 800;
+  padding: 14px 18px;
+  border-radius: 12px;
+}
+
+.withdraw-presets-row {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.withdraw-preset-btn {
+  flex: 1;
+  min-height: 58px;
+  padding: 14px 24px;
+  font-size: 19px;
+  border-radius: 12px;
+}
+
+.withdraw-reason-input {
+  height: 62px;
+  font-size: 23px;
+  padding: 12px 18px;
+  border-radius: 12px;
+}
+
+.withdraw-transfers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.withdraw-transfer-btn {
+  width: 100%;
+  min-height: 62px;
+  justify-content: space-between;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 2px solid #BFDBFE;
+  padding: 14px 22px;
+  font-size: 20px;
+  border-radius: 12px;
+}
+
+.withdraw-transfer-btn:hover {
+  background: #DBEAFE;
+}
+
+.withdraw-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.withdraw-action-btn {
+  min-height: 68px;
+  padding: 16px 24px;
+  font-size: 22px;
+  border-radius: 12px;
 }
 
 .center-card-wrap {
@@ -1305,37 +1519,38 @@ button:disabled {
 
 /* Transactions Table */
 .tx-day-group {
-  margin-bottom: 28px;
+  margin-bottom: 34px;
 }
 
 .tx-day-title {
-  font-size: 21px;
+  font-size: 26px;
   font-weight: 800;
   color: var(--brand-dark);
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 
 .tx-table-wrap {
   background: #FFFFFF;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.07);
   overflow-x: auto;
 }
 
 .tx-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 17px;
 }
 
 .tx-table thead th {
   background: var(--brand-dark);
   color: #FFFFFF;
   text-transform: uppercase;
-  font-size: 11px;
+  font-size: 13px;
   letter-spacing: 0.04em;
-  padding: 11px 14px;
+  padding: 16px;
   text-align: left;
+  white-space: nowrap;
 }
 
 .tx-table thead th.right, .tx-table tbody td.right {
@@ -1343,7 +1558,7 @@ button:disabled {
 }
 
 .tx-table tbody td {
-  padding: 12px 14px;
+  padding: 16px;
   border-bottom: 1px solid #F3F4F6;
   vertical-align: middle;
 }
@@ -1352,13 +1567,25 @@ button:disabled {
   background: #F9FAFB;
 }
 
+.tx-time {
+  font-size: 14px;
+  margin-top: 2px;
+}
+
+.tx-reprint-btn {
+  min-height: 48px;
+  padding: 10px 18px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+
 .sync-tag {
   display: inline-block;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 2px 6px;
+  padding: 3px 9px;
   border-radius: 999px;
-  margin-top: 3px;
+  margin-top: 5px;
 }
 
 .sync-tag.pending {
@@ -1390,7 +1617,7 @@ button:disabled {
 }
 
 .modal-box.wide {
-  max-width: 820px;
+  max-width: 960px;
 }
 
 .modal-title {
@@ -1409,15 +1636,15 @@ button:disabled {
 
 .variants-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 12px;
 }
 
 .variant-card {
   background: #FFFFFF;
   border: 1px solid #E5E7EB;
   border-radius: 10px;
-  padding: 10px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
   text-align: left;
@@ -1427,6 +1654,27 @@ button:disabled {
 .variant-card:hover {
   border-color: var(--brand-yellow);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+}
+
+.variant-img-box {
+  height: 120px;
+  width: 100%;
+  border-radius: 8px;
+  background: #F3F4F6;
+  margin-bottom: 10px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9CA3AF;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.variant-img-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .progress-track {
