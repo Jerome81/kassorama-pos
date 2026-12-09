@@ -139,7 +139,7 @@
             </div>
 
             <form id="pos-search-form" class="search-bar-card" data-allow-enter-submit="true">
-              <input id="pos-search-input" class="input" type="text" placeholder="Barcode scannen oder SKU eingeben" autocomplete="off">
+              <input id="pos-search-input" class="input" type="text" data-allow-enter-submit="true" placeholder="Barcode scannen oder SKU eingeben" autocomplete="off">
               <button class="btn btn-dark" type="submit" style="padding: 9px 20px;">Hinzufügen</button>
             </form>
 
@@ -405,7 +405,7 @@
     <div class="modal-box" style="max-width:360px; text-align:center;">
       <img id="pin-modal-avatar" class="pin-modal-avatar hidden" src="" alt="">
       <h2 id="pin-modal-title" class="modal-title">PIN eingeben</h2>
-      <input id="pin-input" type="password" class="pin-input" maxlength="6" placeholder="••••••" autocomplete="off">
+      <input id="pin-input" type="password" class="pin-input" data-allow-enter-submit="true" maxlength="6" placeholder="••••••" autocomplete="off">
       <div class="numpad">
         <button type="button" class="numpad-btn" data-digit="7">7</button>
         <button type="button" class="numpad-btn" data-digit="8">8</button>

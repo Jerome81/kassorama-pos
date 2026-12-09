@@ -853,6 +853,42 @@ class PosEndToEndTest(unittest.TestCase):
         self.assertAlmostEqual(self.db.get_primary_register()["amount"], 100.0, places=2)
         self.assertEqual(self.db.count_pending_sync_events(), 0)
 
+    def test_enter_guard_and_variant_modal_images(self):
+        self.sync.sync_now(download_images_async=False)
+        self._login()
+
+        # Verify static frontend assets enforce Enter only for search boxes & larger variant images
+        index_html = requests.get(f"{self.local_server.url}/").text
+        app_js = requests.get(f"{self.local_server.url}/static/app.js").text
+        styles_css = requests.get(f"{self.local_server.url}/static/styles.css").text
+
+        self.assertIn('id="pos-search-form" class="search-bar-card" data-allow-enter-submit="true"', index_html)
+        self.assertIn('id="pos-search-input" class="input" type="text" data-allow-enter-submit="true"', index_html)
+        self.assertIn('id="pin-input" type="password" class="pin-input" data-allow-enter-submit="true"', index_html)
+
+        # Ensure PIN and POS search allow Enter, while non-search modals do not auto-submit
+        self.assertIn("submitPin();", app_js)
+        self.assertIn("handleSearchSubmit(e);", app_js)
+        self.assertNotIn("if (e.key === 'Enter') submitItemDiscount()", app_js)
+        self.assertNotIn("if (e.key === 'Enter') submitFreePrice()", app_js)
+        self.assertNotIn("if (e.key === 'Enter') $('park-confirm-btn').click()", app_js)
+        self.assertIn("allowEnterSubmit", app_js)
+
+        # Variant modal shows only the variant's own image (no fallback to parent article image)
+        self.assertNotIn("fallbackImageUrl", app_js)
+        self.assertIn("v.display_image_url", app_js)
+        self.assertIn('class="variant-img-box"', app_js)
+        self.assertIn(".variant-img-box {", styles_css)
+
+        # Verify API returns article display_image_url alongside variants for choose_variant
+        r = requests.post(f"{self.local_server.url}/api/pos/add-article", json={"article_id": 103})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body["action"], "choose_variant")
+        self.assertTrue(len(body["variants"]) >= 2)
+        self.assertIn("display_image_url", body["article"])
+        self.assertTrue(body["variants"][0]["display_image_url"].startswith("/images/variant_201_"))
+
 
 if __name__ == "__main__":
     unittest.main()

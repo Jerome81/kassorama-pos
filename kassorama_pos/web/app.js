@@ -761,18 +761,14 @@
   // Variant Modal
   function openVariantModal(article, variants) {
     $('variant-modal-title').textContent = `Variante auswählen: ${article.name}`;
-    const fallbackImageUrl = article?.display_image_url || '';
-    const hasImages = Boolean(fallbackImageUrl) || (variants || []).some((v) => v.display_image_url);
     const grid = $('variant-modal-grid');
     grid.innerHTML = (variants || [])
-      .map((v) => {
-        const imgUrl = v.display_image_url || fallbackImageUrl;
-        return `
+      .map((v) => `
         <button type="button" class="variant-card" data-variant-id="${v.id}">
           ${
-            hasImages
+            v.display_image_url
               ? `<div class="variant-img-box">
-                   ${imgUrl ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(v.name)}">` : '<span>Kein Bild</span>'}
+                   <img src="${escapeHtml(v.display_image_url)}" alt="${escapeHtml(v.name)}">
                  </div>`
               : ''
           }
@@ -780,8 +776,7 @@
           ${v.barcode ? `<div style="font-size:11px; color:#9CA3AF; margin-bottom:4px;">${escapeHtml(v.barcode)}</div>` : ''}
           <div class="product-price" style="font-size:14px; font-weight:800;">CHF ${fmt(v.price)}</div>
         </button>
-      `;
-      })
+      `)
       .join('');
 
     grid.querySelectorAll('[data-variant-id]').forEach((btn) => {
@@ -1646,12 +1641,21 @@
     $('pin-ok-btn').addEventListener('click', submitPin);
     $('pin-cancel-btn').addEventListener('click', closePinModal);
     $('pin-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitPin();
+      }
       if (e.key === 'Escape') closePinModal();
     });
 
     // POS screen
     $('pos-search-form').addEventListener('submit', handleSearchSubmit);
+    $('pos-search-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSearchSubmit(e);
+      }
+    });
     $('search-reset-btn').addEventListener('click', async () => {
       state.searchQuery = '';
       await refreshPosState();
