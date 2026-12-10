@@ -501,7 +501,7 @@
 
   <!-- Restore Parked Orders Modal -->
   <div id="modal-restore" class="modal-backdrop hidden">
-    <div class="modal-box">
+    <div class="modal-box" style="max-width:580px;">
       <h3 class="modal-title" style="text-align:center;">Zurückgestellte Bestellungen</h3>
       <div id="restore-list" class="list-box" style="margin-bottom:16px;"></div>
       <button id="restore-close-btn" type="button" class="btn btn-secondary" style="width:100%;">Schliessen</button>
@@ -520,14 +520,15 @@
     </div>
   </div>
 
-  <!-- Print Receipt Countdown Modal -->
+  <!-- Print Receipt / Slip Countdown Modal -->
   <div id="modal-print-receipt" class="modal-backdrop hidden">
     <div class="modal-box" style="text-align:center;">
-      <h3 class="modal-title" style="font-size:24px;">Quittung Drucken</h3>
+      <h3 id="print-receipt-title" class="modal-title" style="font-size:24px;">Quittung Drucken</h3>
       <p id="print-receipt-summary" class="text-muted" style="font-size:14px; margin-bottom:16px;">Transaktion erfolgreich abgeschlossen.</p>
       <div id="print-receipt-change-box" class="hidden" style="background:#FEFCE8; border:2px solid #FACC15; border-radius:12px; padding:16px; margin-bottom:16px;">
-        <div style="font-size:12px; font-weight:700; color:#854D0E; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Rückgeld</div>
-        <div style="font-size:36px; font-weight:900; color:var(--brand-dark);">CHF <span id="print-receipt-change-amount">0.00</span></div>
+        <div id="print-receipt-change-label" style="font-size:12px; font-weight:700; color:#854D0E; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Rückgeld</div>
+        <div id="print-receipt-highlight-value" style="font-size:36px; font-weight:900; color:var(--brand-dark);">CHF <span id="print-receipt-change-amount">0.00</span></div>
+        <div id="print-receipt-details-sub" class="hidden" style="font-size:14px; color:#374151; margin-top:8px;"></div>
       </div>
       <div style="margin-bottom:20px;">
         <div class="progress-track">
@@ -550,6 +551,18 @@
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
         <button id="undo-cancel-btn" type="button" class="btn btn-secondary" style="min-height:54px; padding:14px; font-size:17px;">Abbrechen</button>
         <button id="undo-confirm-btn" type="button" class="btn btn-danger" style="min-height:54px; padding:14px; font-size:17px;">Rückgängig machen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Parked Order Modal -->
+  <div id="modal-confirm-delete-parked" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:520px; text-align:center;">
+      <h3 class="modal-title" style="font-size:24px;">Zurückgestellte Bestellung löschen?</h3>
+      <p id="delete-parked-confirm-summary" class="text-muted" style="font-size:17px; margin-bottom:24px;"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <button id="delete-parked-cancel-btn" type="button" class="btn btn-secondary" style="min-height:54px; padding:14px; font-size:17px;">Abbrechen</button>
+        <button id="delete-parked-confirm-btn" type="button" class="btn btn-danger" style="min-height:54px; padding:14px; font-size:17px;">Löschen</button>
       </div>
     </div>
   </div>

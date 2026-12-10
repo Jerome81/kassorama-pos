@@ -452,6 +452,19 @@ def make_handler(ctx: PosAppContext):
                     )
                     return
 
+                if path == "/api/pos/delete-parked-order":
+                    order_id = int(body.get("order_id") or 0)
+                    msg = ctx.db.delete_parked_order(reg_id, order_id)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "message": msg,
+                            "order": ctx.db.get_current_order(reg_id),
+                            "parked_orders": ctx.db.list_parked_orders(reg_id),
+                        }
+                    )
+                    return
+
                 if path == "/api/pos/process-payment":
                     payment_method = str(body.get("payment_method") or "cash")
                     disc_val = float(str(body.get("discount_value") or 0).replace(",", "."))
@@ -599,7 +612,19 @@ def make_handler(ctx: PosAppContext):
                         return
                     receipt_data = body.get("receipt_data")
                     if not receipt_data and body.get("order_id"):
-                        receipt_data = ctx.db.build_receipt_data_for_order(int(body["order_id"]))
+                        pm_override = str(body.get("payment_method") or "").strip() or None
+                        receipt_data = ctx.db.build_receipt_data_for_order(
+                            int(body["order_id"]),
+                            payment_method_override=pm_override,
+                            fallback_cashier=user["name"],
+                        )
+                    elif not receipt_data and body.get("transaction_id"):
+                        bal_raw = body.get("balance_after")
+                        bal_val = float(bal_raw) if bal_raw not in (None, "") else None
+                        receipt_data = ctx.db.build_slip_data_for_transaction(
+                            int(body["transaction_id"]),
+                            balance_after=bal_val,
+                        )
                     if not isinstance(receipt_data, dict):
                         receipt_data = {}
                     try:

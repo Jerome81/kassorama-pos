@@ -937,27 +937,121 @@
     }, 60);
   }
 
-  function openRestoreModal() {
+  function renderRestoreModalList() {
     const parked = state.posState?.parked_orders || [];
     const list = $('restore-list');
+    if (!parked.length) {
+      $('modal-restore').classList.add('hidden');
+      return;
+    }
     list.innerHTML = parked
       .map(
         (p) => `
-        <div class="list-item" data-restore-modal-id="${p.id}">
-          <div>
-            <div class="fw-bold" style="font-size:14px;">${escapeHtml(p.name)}</div>
+        <div class="list-item" style="gap:12px; cursor:default;">
+          <button type="button" class="trash-btn cart-trash-btn restore-delete-btn" data-delete-parked-id="${p.id}" data-delete-parked-name="${escapeHtml(p.name)}" title="Bestellung löschen" style="flex-shrink:0;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+            </svg>
+          </button>
+          <div class="restore-order-info" data-restore-modal-id="${p.id}" style="flex:1; min-width:0; cursor:pointer;">
+            <div class="fw-bold" style="font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(p.name)}</div>
             <div class="text-muted" style="font-size:12px;">${escapeHtml(p.updated_at_display || '')}</div>
-            <div class="text-muted" style="font-size:11px;">${p.total_quantity} Artikel, CHF ${fmt(p.total)}</div>
+            <div class="text-muted" style="font-size:12px;">${p.total_quantity} Artikel, CHF ${fmt(p.total)}</div>
           </div>
-          <button type="button" class="btn" style="background:#DBEAFE; color:#1D4ED8; padding:5px 10px; font-size:12px;">Laden</button>
+          <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+            <button type="button" class="btn btn-primary restore-print-btn" data-print-parked-id="${p.id}" style="min-height:42px; padding:8px 14px; font-size:13px;">Drucken</button>
+            <button type="button" class="btn restore-load-btn" data-restore-modal-id="${p.id}" style="background:#DBEAFE; color:#1D4ED8; min-height:42px; padding:8px 14px; font-size:13px;">Laden</button>
+          </div>
         </div>
       `
       )
       .join('');
-    list.querySelectorAll('[data-restore-modal-id]').forEach((row) => {
-      row.addEventListener('click', () => restoreParkedOrder(Number(row.dataset.restoreModalId)));
+
+    list.querySelectorAll('[data-restore-modal-id]').forEach((el) => {
+      el.addEventListener('click', () => restoreParkedOrder(Number(el.dataset.restoreModalId)));
     });
-    $('modal-restore').classList.remove('hidden');
+    list.querySelectorAll('[data-delete-parked-id]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openDeleteParkedConfirmModal(Number(btn.dataset.deleteParkedId), btn.dataset.deleteParkedName || '');
+      });
+    });
+    list.querySelectorAll('[data-print-parked-id]').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await printParkedOrder(Number(btn.dataset.printParkedId), btn);
+      });
+    });
+  }
+
+  function openRestoreModal() {
+    renderRestoreModalList();
+    if ((state.posState?.parked_orders || []).length > 0) {
+      $('modal-restore').classList.remove('hidden');
+    }
+  }
+
+  async function printParkedOrder(orderId, btnEl) {
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Drucke...';
+    }
+    try {
+      const r = await api('/api/pos/print-receipt', {
+        method: 'POST',
+        body: { order_id: orderId, payment_method: 'rechnung' },
+      });
+      if (r.ok && r.data.success) {
+        showFlash(r.data.result_message || 'Rechnung gedruckt.', 'notice');
+      } else {
+        showFlash(r.data?.result_message || 'Druckfehler.', 'alert');
+      }
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Drucken';
+      }
+    }
+  }
+
+  function openDeleteParkedConfirmModal(orderId, orderName) {
+    state.pendingDeleteParkedOrder = { orderId, orderName };
+    $('delete-parked-confirm-summary').textContent = orderName
+      ? `Möchten Sie die zurückgestellte Bestellung "${orderName}" wirklich löschen?`
+      : 'Möchten Sie diese zurückgestellte Bestellung wirklich löschen?';
+    $('delete-parked-confirm-btn').disabled = false;
+    $('delete-parked-confirm-btn').textContent = 'Löschen';
+    $('modal-confirm-delete-parked').classList.remove('hidden');
+  }
+
+  function closeDeleteParkedConfirmModal() {
+    $('modal-confirm-delete-parked').classList.add('hidden');
+    state.pendingDeleteParkedOrder = null;
+  }
+
+  async function confirmDeleteParkedOrder() {
+    const target = state.pendingDeleteParkedOrder;
+    if (!target) return;
+    const btn = $('delete-parked-confirm-btn');
+    btn.disabled = true;
+    btn.textContent = 'Wird gelöscht...';
+    try {
+      const r = await api('/api/pos/delete-parked-order', {
+        method: 'POST',
+        body: { order_id: target.orderId },
+      });
+      closeDeleteParkedConfirmModal();
+      if (!r.ok) {
+        showFlash(r.data?.error || 'Fehler beim Löschen.', 'alert');
+        return;
+      }
+      showFlash(r.data.message || 'Bestellung gelöscht.', 'notice');
+      await refreshPosState();
+      renderRestoreModalList();
+    } catch (_) {
+      closeDeleteParkedConfirmModal();
+      showFlash('Fehler beim Löschen der Bestellung.', 'alert');
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1227,24 +1321,78 @@
 
   function openPrintReceiptModal(receiptData, summaryMsg) {
     state.pendingReceiptData = receiptData;
+    state.pendingPrintSummaryMsg = summaryMsg || '';
     state.printInFlight = false;
 
-    const isCash = receiptData && receiptData.payment_method === 'cash';
-    const changeVal = Number(receiptData?.change || 0);
+    const slipType = receiptData?.type || '';
+    const currency = receiptData?.currency || 'CHF';
+    const titleEl = $('print-receipt-title');
+    const summaryEl = $('print-receipt-summary');
     const changeBox = $('print-receipt-change-box');
-    if (changeBox) {
-      if (isCash && changeVal > 0) {
-        $('print-receipt-change-amount').textContent = fmt(changeVal);
+    const changeLabel = $('print-receipt-change-label');
+    const highlightVal = $('print-receipt-highlight-value');
+    const detailsSub = $('print-receipt-details-sub');
+
+    if (slipType === 'withdrawal') {
+      const amt = Number(receiptData?.amount || 0);
+      const isTransfer = String(receiptData?.title || '').toUpperCase().includes('TRANSFER');
+      if (titleEl) titleEl.textContent = isTransfer ? 'Transferbeleg drucken' : 'Entnahmebeleg drucken';
+      if (summaryEl) summaryEl.textContent = summaryMsg || 'Bargeldentnahme erfolgreich verbucht.';
+      if (changeBox) {
+        if (changeLabel) changeLabel.textContent = isTransfer ? 'Transferbetrag' : 'Entnahmebetrag';
+        if (highlightVal) highlightVal.textContent = `${currency} ${fmt(amt)}`;
+        if (detailsSub) {
+          if (receiptData?.reason) {
+            detailsSub.textContent = `Grund: ${receiptData.reason}`;
+            detailsSub.classList.remove('hidden');
+          } else {
+            detailsSub.textContent = '';
+            detailsSub.classList.add('hidden');
+          }
+        }
         changeBox.classList.remove('hidden');
-      } else {
-        changeBox.classList.add('hidden');
+      }
+    } else if (slipType === 'cash_count') {
+      const diff = Number(receiptData?.difference || 0);
+      const expected = Number(receiptData?.expected_amount || 0);
+      const counted = Number(receiptData?.counted_amount || 0);
+      const sign = diff > 0 ? '+' : '';
+      if (titleEl) titleEl.textContent = 'Differenzbeleg drucken';
+      if (summaryEl) summaryEl.textContent = summaryMsg || 'Kassensturz mit Differenz verbucht.';
+      if (changeBox) {
+        if (changeLabel) changeLabel.textContent = 'Kassensturz Differenz';
+        if (highlightVal) highlightVal.textContent = `${sign}${fmt(diff)} ${currency}`;
+        if (detailsSub) {
+          detailsSub.textContent = `Soll: ${fmt(expected)} ${currency} | Ist: ${fmt(counted)} ${currency}`;
+          detailsSub.classList.remove('hidden');
+        }
+        changeBox.classList.remove('hidden');
+      }
+    } else {
+      const isCash = receiptData && receiptData.payment_method === 'cash';
+      const changeVal = Number(receiptData?.change || 0);
+      if (titleEl) titleEl.textContent = 'Quittung Drucken';
+      if (changeBox) {
+        if (changeLabel) changeLabel.textContent = 'Rückgeld';
+        if (detailsSub) {
+          detailsSub.textContent = '';
+          detailsSub.classList.add('hidden');
+        }
+        if (isCash && changeVal > 0) {
+          if (highlightVal) highlightVal.innerHTML = `CHF <span id="print-receipt-change-amount">${fmt(changeVal)}</span>`;
+          changeBox.classList.remove('hidden');
+        } else {
+          changeBox.classList.add('hidden');
+        }
+      }
+      if (summaryEl) {
+        summaryEl.textContent =
+          isCash && changeVal > 0
+            ? 'Transaktion erfolgreich abgeschlossen.'
+            : summaryMsg || 'Transaktion erfolgreich abgeschlossen.';
       }
     }
 
-    $('print-receipt-summary').textContent =
-      isCash && changeVal > 0
-        ? 'Transaktion erfolgreich abgeschlossen.'
-        : summaryMsg || 'Transaktion erfolgreich abgeschlossen.';
     $('print-confirm-btn').disabled = false;
     $('print-confirm-btn').textContent = 'Drucken';
     $('print-cancel-btn').disabled = false;
@@ -1271,7 +1419,7 @@
     }, 1000);
     state.printTimeoutId = setTimeout(async () => {
       closePrintModal();
-      showFlash(summaryMsg, 'notice');
+      if (summaryMsg) showFlash(summaryMsg, 'notice');
       await openPosView();
     }, durationSeconds * 1000);
   }
@@ -1382,6 +1530,10 @@
       return;
     }
     if (res.data.status) renderStatus(res.data.status);
+    if (res.data.has_difference && res.data.receipt_data) {
+      openPrintReceiptModal(res.data.receipt_data, res.data.message);
+      return;
+    }
     showFlash(res.data.message, 'notice');
     await openPosView();
   }
@@ -1447,6 +1599,10 @@
       return;
     }
     if (res.data.status) renderStatus(res.data.status);
+    if (res.data.receipt_data) {
+      openPrintReceiptModal(res.data.receipt_data, res.data.message);
+      return;
+    }
     showFlash(res.data.message, 'notice');
     await openPosView();
   }
@@ -1528,7 +1684,11 @@
                       ${
                         r.type === 'order'
                           ? `<button type="button" class="btn btn-primary tx-reprint-btn" data-order-id="${r.id}">Quittung drucken</button>`
-                          : '-'
+                          : (r.transaction_type === 'removal' ||
+                             r.transaction_type === 'transfer to' ||
+                             (r.transaction_type === 'reconciliation' && Math.abs(Number(r.net_amount || 0)) >= 0.005))
+                            ? `<button type="button" class="btn btn-primary tx-reprint-slip-btn" data-transaction-id="${r.id}" data-balance-after="${r.balance}">Beleg drucken</button>`
+                            : '-'
                       }
                     </td>
                   </tr>
@@ -1559,6 +1719,28 @@
           });
           if (r.ok && r.data.success) {
             showFlash(r.data.result_message || 'Quittung gedruckt.', 'notice');
+          } else {
+            showFlash(r.data?.result_message || 'Druckfehler.', 'alert');
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    host.querySelectorAll('.tx-reprint-slip-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          const r = await api('/api/pos/print-receipt', {
+            method: 'POST',
+            body: {
+              transaction_id: Number(btn.dataset.transactionId),
+              balance_after: Number(btn.dataset.balanceAfter),
+            },
+          });
+          if (r.ok && r.data.success) {
+            showFlash(r.data.result_message || 'Beleg gedruckt.', 'notice');
           } else {
             showFlash(r.data?.result_message || 'Druckfehler.', 'alert');
           }
@@ -1730,7 +1912,9 @@
     // Print receipt modal
     $('print-cancel-btn').addEventListener('click', async () => {
       if (state.printInFlight) return;
+      const msg = state.pendingPrintSummaryMsg;
       closePrintModal();
+      if (msg) showFlash(msg, 'notice');
       await openPosView();
     });
     $('print-confirm-btn').addEventListener('click', confirmPrintReceipt);
@@ -1748,6 +1932,8 @@
     $('transactions-back-btn').addEventListener('click', openPosView);
     $('undo-cancel-btn').addEventListener('click', closeUndoConfirmModal);
     $('undo-confirm-btn').addEventListener('click', confirmUndoTransaction);
+    $('delete-parked-cancel-btn').addEventListener('click', closeDeleteParkedConfirmModal);
+    $('delete-parked-confirm-btn').addEventListener('click', confirmDeleteParkedOrder);
 
     // Global Escape handler for modals & Enter guard (only allow Enter in search boxes)
     document.addEventListener('keydown', (e) => {
@@ -1775,6 +1961,7 @@
         $('modal-restore').classList.add('hidden');
         $('modal-settings').classList.add('hidden');
         closeUndoConfirmModal();
+        closeDeleteParkedConfirmModal();
       }
     }, true);
 

@@ -1312,6 +1312,27 @@ class PosDatabase:
             self._conn.commit()
             return self.get_current_order(cash_register_id), f"Bestellung '{target['name']}' wiederhergestellt."
 
+    def delete_parked_order(self, cash_register_id: int, order_id: int) -> str:
+        with self._lock:
+            target = self._conn.execute(
+                "SELECT * FROM orders WHERE id = ? AND cash_register_id = ? AND status = 'parked'",
+                (int(order_id), cash_register_id),
+            ).fetchone()
+            if not target:
+                raise ValueError("Parkierte Bestellung nicht gefunden.")
+
+            name = target["name"] or f"#{target['id']}"
+            cur = self._conn.cursor()
+            cur.execute("BEGIN")
+            try:
+                cur.execute("DELETE FROM order_items WHERE order_id = ?", (target["id"],))
+                cur.execute("DELETE FROM orders WHERE id = ?", (target["id"],))
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+            return f"Zurückgestellte Bestellung '{name}' wurde gelöscht."
+
     # ------------------------------------------------------------------
     # Checkout & Payment Calculation
     # ------------------------------------------------------------------
@@ -1517,7 +1538,13 @@ class PosDatabase:
                 "receipt_data": receipt_data,
             }
 
-    def build_receipt_data_for_order(self, order_id: int) -> Dict[str, Any]:
+    def build_receipt_data_for_order(
+        self,
+        order_id: int,
+        *,
+        payment_method_override: Optional[str] = None,
+        fallback_cashier: str = "",
+    ) -> Dict[str, Any]:
         with self._lock:
             order = self._conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
             if not order:
@@ -1548,25 +1575,42 @@ class PosDatabase:
                 )
 
             subtotal = round(sum(i["gross_price"] for i in receipt_items), 2)
-            total_discount = round(float(order["discount"] or sum(i["discount"] for i in receipt_items)), 2)
-            v_amt = round(float(order["voucher_amount"] or 0.0), 2)
-            net_total = round(float(order["total_amount"] or sum(i["total_amount"] for i in receipt_items)), 2)
-            to_pay = round(max(net_total - v_amt, 0.0), 2)
-            tendered = round(float(order["amount_tendered"] or to_pay), 2)
-            change = round(float(order["change_amount"] or max(tendered - to_pay, 0.0)), 2)
+            items_discount = round(sum(i["discount"] for i in receipt_items), 2)
+            items_net = round(sum(i["total_amount"] for i in receipt_items), 2)
+            is_parked = (order["status"] or "") == "parked"
+
+            if is_parked:
+                total_discount = items_discount
+                v_amt = 0.0
+                voucher_code = ""
+                to_pay = items_net
+                tendered = to_pay
+                change = 0.0
+                ts_display = format_display_timestamp(now_iso())
+                payment_method = (payment_method_override or "").strip() or order["payment_method"] or "rechnung"
+            else:
+                total_discount = round(float(order["discount"] or items_discount), 2)
+                v_amt = round(float(order["voucher_amount"] or 0.0), 2)
+                voucher_code = order["voucher_code"] or ""
+                net_total = round(float(order["total_amount"] or items_net), 2)
+                to_pay = round(max(net_total - v_amt, 0.0), 2)
+                tendered = round(float(order["amount_tendered"] or to_pay), 2)
+                change = round(float(order["change_amount"] or max(tendered - to_pay, 0.0)), 2)
+                ts_display = format_display_timestamp(order["updated_at"] or order["created_at"])
+                payment_method = (payment_method_override or "").strip() or order["payment_method"] or "cash"
 
             return {
                 "order_id": order["server_id"] or order["id"],
                 "order_name": order["name"],
                 "cash_register": reg["name"] if reg else "Kasse",
-                "cashier": order["user_name"] or "",
-                "timestamp": format_display_timestamp(order["updated_at"] or order["created_at"]),
+                "cashier": order["user_name"] or fallback_cashier or "",
+                "timestamp": ts_display,
                 "currency": "CHF",
-                "payment_method": order["payment_method"] or "cash",
+                "payment_method": payment_method,
                 "subtotal": subtotal,
                 "total_discount": total_discount,
                 "voucher_amount": v_amt,
-                "voucher_code": order["voucher_code"] or "",
+                "voucher_code": voucher_code,
                 "total_amount": to_pay,
                 "amount_tendered": tendered,
                 "change": change,
@@ -1603,6 +1647,7 @@ class PosDatabase:
                 )
 
             ts = now_iso()
+            display_ts = format_display_timestamp(ts)
             client_uuid = str(uuid.uuid4())
             new_balance = round(current_balance - amt, 2)
 
@@ -1635,6 +1680,7 @@ class PosDatabase:
                             ts,
                         ),
                     )
+                    tx_id = cur.lastrowid
                     payload = {
                         "amount": amt,
                         "target_register_id": int(target["id"]),
@@ -1653,10 +1699,29 @@ class PosDatabase:
                     self._conn.rollback()
                     raise
 
+                clean_transfer_reason = (reason or "").strip()
+                default_transfer_reason = f"Nach {target['name']} verschieben"
+                if clean_transfer_reason and clean_transfer_reason != default_transfer_reason:
+                    slip_reason = f"Transfer nach {target['name']} ({clean_transfer_reason})"
+                else:
+                    slip_reason = f"Transfer nach {target['name']}"
+
+                receipt_data = {
+                    "type": "withdrawal",
+                    "title": "BARGELD TRANSFER",
+                    "cash_register": reg["name"],
+                    "user": user_name,
+                    "timestamp": display_ts,
+                    "currency": "CHF",
+                    "amount": amt,
+                    "reason": slip_reason,
+                }
                 return {
+                    "transaction_id": tx_id,
                     "client_uuid": client_uuid,
                     "new_balance": new_balance,
                     "message": f"CHF {amt:.2f} erfolgreich an {target['name']} übertragen.",
+                    "receipt_data": receipt_data,
                 }
 
             clean_reason = (reason or "").strip()
@@ -1678,6 +1743,7 @@ class PosDatabase:
                     """,
                     (client_uuid, cash_register_id, amt, clean_reason, user_name, ts),
                 )
+                tx_id = cur.lastrowid
                 payload = {
                     "amount": amt,
                     "reason": clean_reason,
@@ -1695,10 +1761,22 @@ class PosDatabase:
                 self._conn.rollback()
                 raise
 
+            receipt_data = {
+                "type": "withdrawal",
+                "title": "BARGELD ENTNAHME",
+                "cash_register": reg["name"],
+                "user": user_name,
+                "timestamp": display_ts,
+                "currency": "CHF",
+                "amount": amt,
+                "reason": clean_reason,
+            }
             return {
+                "transaction_id": tx_id,
                 "client_uuid": client_uuid,
                 "new_balance": new_balance,
                 "message": f"CHF {amt:.2f} erfolgreich entnommen.",
+                "receipt_data": receipt_data,
             }
 
     def record_cash_count(
@@ -1719,7 +1797,9 @@ class PosDatabase:
 
             expected = round(float(reg["amount"] or 0.0), 2)
             diff = round(counted - expected, 2)
+            has_difference = abs(diff) >= 0.005
             ts = now_iso()
+            display_ts = format_display_timestamp(ts)
             client_uuid = str(uuid.uuid4())
 
             cur = self._conn.cursor()
@@ -1737,6 +1817,7 @@ class PosDatabase:
                     """,
                     (client_uuid, cash_register_id, diff, user_name, ts),
                 )
+                tx_id = cur.lastrowid
                 payload = {
                     "total_counted": counted,
                     "expected_amount": expected,
@@ -1755,12 +1836,89 @@ class PosDatabase:
                 self._conn.rollback()
                 raise
 
+            receipt_data = None
+            if has_difference:
+                receipt_data = {
+                    "type": "cash_count",
+                    "title": "KASSENSTURZ DIFFERENZ",
+                    "cash_register": reg["name"],
+                    "user": user_name,
+                    "timestamp": display_ts,
+                    "currency": "CHF",
+                    "expected_amount": expected,
+                    "counted_amount": counted,
+                    "difference": diff,
+                    "reason": (
+                        "Kassensturz Differenz (Fehlbetrag)"
+                        if diff < 0
+                        else "Kassensturz Differenz (Überschuss)"
+                    ),
+                }
+
             return {
+                "transaction_id": tx_id,
                 "client_uuid": client_uuid,
+                "expected_amount": expected,
+                "counted_amount": counted,
                 "new_balance": counted,
                 "difference": diff,
+                "has_difference": has_difference,
+                "receipt_data": receipt_data,
                 "message": f"Kassensturz erfolgreich verbucht. Neuer Stand: CHF {counted:.2f}",
             }
+
+    def build_slip_data_for_transaction(
+        self, transaction_id: int, balance_after: Optional[float] = None
+    ) -> Dict[str, Any]:
+        with self._lock:
+            tx = self._conn.execute(
+                "SELECT * FROM transactions WHERE id = ?", (transaction_id,)
+            ).fetchone()
+            if not tx:
+                raise ValueError("Transaktion nicht gefunden")
+            reg = self._conn.execute(
+                "SELECT name FROM cash_registers WHERE id = ?", (tx["cash_register_id"],)
+            ).fetchone()
+            reg_name = reg["name"] if reg else "Kasse"
+            ts = format_display_timestamp(tx["created_at"])
+            user = tx["user_name"] or ""
+            tx_type = tx["transaction_type"] or ""
+
+            if tx_type in {"removal", "transfer to"}:
+                return {
+                    "type": "withdrawal",
+                    "title": "BARGELD TRANSFER" if tx_type == "transfer to" else "BARGELD ENTNAHME",
+                    "cash_register": reg_name,
+                    "user": user,
+                    "timestamp": ts,
+                    "currency": "CHF",
+                    "amount": round(float(tx["amount"] or 0.0), 2),
+                    "reason": tx["description"] or "",
+                }
+            if tx_type == "reconciliation":
+                diff = round(float(tx["amount"] or 0.0), 2)
+                slip: Dict[str, Any] = {
+                    "type": "cash_count",
+                    "title": "KASSENSTURZ DIFFERENZ",
+                    "cash_register": reg_name,
+                    "user": user,
+                    "timestamp": ts,
+                    "currency": "CHF",
+                    "difference": diff,
+                    "reason": (
+                        "Kassensturz Differenz (Fehlbetrag)"
+                        if diff < 0
+                        else ("Kassensturz Differenz (Überschuss)" if diff > 0 else "Kassensturz")
+                    ),
+                }
+                if balance_after is not None:
+                    counted = round(float(balance_after), 2)
+                    expected = round(counted - diff, 2)
+                    slip["expected_amount"] = expected
+                    slip["counted_amount"] = counted
+                return slip
+
+            raise ValueError("Für diese Transaktion kann kein Beleg gedruckt werden.")
 
     # ------------------------------------------------------------------
     # Transactions History (Matches CashRegistersController#transactions)

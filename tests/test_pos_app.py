@@ -889,6 +889,141 @@ class PosEndToEndTest(unittest.TestCase):
         self.assertIn("display_image_url", body["article"])
         self.assertTrue(body["variants"][0]["display_image_url"].startswith("/images/variant_201_"))
 
+    def test_withdrawal_and_cash_count_slip_printing(self):
+        self.sync.sync_now(download_images_async=False)
+        self._login()
+
+        # 1. Bargeld Entnahme returns slip receipt_data with amount, reason, user, register, timestamp
+        wd_res = requests.post(
+            f"{self.local_server.url}/api/pos/withdraw-cash",
+            json={"amount": 25.50, "reason": "Abschöpfen"},
+        )
+        self.assertEqual(wd_res.status_code, 200)
+        wd_body = wd_res.json()
+        wd_slip = wd_body.get("receipt_data")
+        self.assertIsNotNone(wd_slip)
+        self.assertEqual(wd_slip["type"], "withdrawal")
+        self.assertEqual(wd_slip["title"], "BARGELD ENTNAHME")
+        self.assertEqual(wd_slip["cash_register"], "Empfang")
+        self.assertEqual(wd_slip["user"], "Max Muster")
+        self.assertAlmostEqual(wd_slip["amount"], 25.50, places=2)
+        self.assertEqual(wd_slip["reason"], "Abschöpfen")
+        self.assertRegex(wd_slip["timestamp"], r"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$")
+
+        # Printing the withdrawal slip forwards it to Printorama
+        pr_wd = requests.post(
+            f"{self.local_server.url}/api/pos/print-receipt",
+            json={"receipt_data": wd_slip},
+        )
+        self.assertEqual(pr_wd.status_code, 200)
+        self.assertEqual(self.mock_srv.printed_receipts[-1]["type"], "withdrawal")
+        self.assertEqual(self.mock_srv.printed_receipts[-1]["reason"], "Abschöpfen")
+
+        # 2. Kassensturz with NO difference does NOT return slip receipt_data
+        # Register balance is now 100.00 - 25.50 = 74.50
+        cc_exact = requests.post(
+            f"{self.local_server.url}/api/pos/cash-count",
+            json={"total_counted": 74.50},
+        )
+        self.assertEqual(cc_exact.status_code, 200)
+        cc_exact_body = cc_exact.json()
+        self.assertFalse(cc_exact_body["has_difference"])
+        self.assertIsNone(cc_exact_body["receipt_data"])
+
+        # 3. Kassensturz WITH a difference returns slip receipt_data
+        cc_diff = requests.post(
+            f"{self.local_server.url}/api/pos/cash-count",
+            json={"total_counted": 70.00},
+        )
+        self.assertEqual(cc_diff.status_code, 200)
+        cc_diff_body = cc_diff.json()
+        self.assertTrue(cc_diff_body["has_difference"])
+        cc_slip = cc_diff_body["receipt_data"]
+        self.assertIsNotNone(cc_slip)
+        self.assertEqual(cc_slip["type"], "cash_count")
+        self.assertEqual(cc_slip["title"], "KASSENSTURZ DIFFERENZ")
+        self.assertEqual(cc_slip["cash_register"], "Empfang")
+        self.assertEqual(cc_slip["user"], "Max Muster")
+        self.assertAlmostEqual(cc_slip["expected_amount"], 74.50, places=2)
+        self.assertAlmostEqual(cc_slip["counted_amount"], 70.00, places=2)
+        self.assertAlmostEqual(cc_slip["difference"], -4.50, places=2)
+        self.assertIn("Fehlbetrag", cc_slip["reason"])
+
+        # Printing the Kassensturz difference slip via transaction_id (reprint from Transaktionen)
+        pr_cc = requests.post(
+            f"{self.local_server.url}/api/pos/print-receipt",
+            json={
+                "transaction_id": cc_diff_body["transaction_id"],
+                "balance_after": 70.00,
+            },
+        )
+        self.assertEqual(pr_cc.status_code, 200)
+        printed_cc = self.mock_srv.printed_receipts[-1]
+        self.assertEqual(printed_cc["type"], "cash_count")
+        self.assertAlmostEqual(printed_cc["expected_amount"], 74.50, places=2)
+        self.assertAlmostEqual(printed_cc["counted_amount"], 70.00, places=2)
+        self.assertAlmostEqual(printed_cc["difference"], -4.50, places=2)
+
+        # Verify UI assets wire withdrawal and cash_count to openPrintReceiptModal
+        app_js = requests.get(f"{self.local_server.url}/static/app.js").text
+        self.assertIn("Entnahmebeleg drucken", app_js)
+        self.assertIn("Differenzbeleg drucken", app_js)
+        self.assertIn("if (res.data.has_difference && res.data.receipt_data)", app_js)
+        self.assertIn("tx-reprint-slip-btn", app_js)
+
+    def test_parked_orders_delete_and_print_as_rechnung(self):
+        self.sync.sync_now(download_images_async=False)
+        self._login()
+
+        # Add 2 Espressos (9.00 CHF) and park as Tisch 1
+        requests.post(f"{self.local_server.url}/api/pos/add-article", json={"article_id": 101})
+        requests.post(f"{self.local_server.url}/api/pos/add-article", json={"article_id": 101})
+        park = requests.post(f"{self.local_server.url}/api/pos/park-order", json={"name": "Tisch 1"})
+        self.assertEqual(park.status_code, 200)
+        parked_list = park.json()["parked_orders"]
+        self.assertEqual(len(parked_list), 1)
+        parked_id = parked_list[0]["id"]
+
+        # Print parked order as Rechnung
+        pr = requests.post(
+            f"{self.local_server.url}/api/pos/print-receipt",
+            json={"order_id": parked_id, "payment_method": "rechnung"},
+        )
+        self.assertEqual(pr.status_code, 200)
+        printed = self.mock_srv.printed_receipts[-1]
+        self.assertEqual(printed["payment_method"], "rechnung")
+        self.assertEqual(printed["order_name"], "Tisch 1")
+        self.assertEqual(printed["cashier"], "Max Muster")
+        self.assertAlmostEqual(printed["total_amount"], 9.00, places=2)
+        self.assertEqual(len(printed["items"]), 1)
+        self.assertEqual(printed["items"][0]["quantity"], 2)
+
+        # Even without explicit payment_method, printing a parked order defaults to rechnung
+        pr_default = requests.post(
+            f"{self.local_server.url}/api/pos/print-receipt",
+            json={"order_id": parked_id},
+        )
+        self.assertEqual(pr_default.status_code, 200)
+        self.assertEqual(self.mock_srv.printed_receipts[-1]["payment_method"], "rechnung")
+
+        # Delete parked order removes it cleanly
+        dl = requests.post(
+            f"{self.local_server.url}/api/pos/delete-parked-order",
+            json={"order_id": parked_id},
+        )
+        self.assertEqual(dl.status_code, 200)
+        self.assertEqual(dl.json()["parked_orders"], [])
+        self.assertEqual(self.db.list_parked_orders(1), [])
+
+        # Verify frontend modal assets wire delete (left trash icon) and print (rechnung)
+        index_html = requests.get(f"{self.local_server.url}/").text
+        app_js = requests.get(f"{self.local_server.url}/static/app.js").text
+        self.assertIn('id="modal-confirm-delete-parked"', index_html)
+        self.assertIn("restore-delete-btn", app_js)
+        self.assertIn("restore-print-btn", app_js)
+        self.assertIn("/api/pos/delete-parked-order", app_js)
+        self.assertIn("payment_method: 'rechnung'", app_js)
+
 
 if __name__ == "__main__":
     unittest.main()
