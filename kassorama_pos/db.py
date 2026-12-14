@@ -1117,7 +1117,13 @@ class PosDatabase:
             self._conn.commit()
             return self.get_current_order(cash_register_id), f"{art['name']} für CHF {p:.2f} hinzugefügt"
 
-    def update_item_quantity(self, cash_register_id: int, item_id: int, change: int) -> Dict[str, Any]:
+    def update_item_quantity(
+        self,
+        cash_register_id: int,
+        item_id: int,
+        change: int = 0,
+        quantity: Optional[int] = None,
+    ) -> Dict[str, Any]:
         with self._lock:
             order = self._get_or_create_pending_order_unlocked(cash_register_id)
             item = self._conn.execute(
@@ -1127,7 +1133,14 @@ class PosDatabase:
             if not item:
                 raise ValueError("Artikelposition nicht gefunden")
 
-            new_qty = int(item["quantity"]) + int(change)
+            if quantity is not None:
+                new_qty = int(quantity)
+            else:
+                new_qty = int(item["quantity"]) + int(change)
+
+            if item["price_type"] == "free" and new_qty > 1:
+                new_qty = 1
+
             ts = now_iso()
             if new_qty > 0:
                 gross = round(new_qty * float(item["unit_price"]), 2)

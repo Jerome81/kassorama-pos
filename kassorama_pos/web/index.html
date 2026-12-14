@@ -545,8 +545,9 @@
 
   <!-- Confirm Undo Transaction Modal -->
   <div id="modal-confirm-undo" class="modal-backdrop hidden">
-    <div class="modal-box" style="max-width:520px; text-align:center;">
-      <h3 class="modal-title" style="font-size:24px;">Transaktion rückgängig machen?</h3>
+    <div class="modal-box" style="max-width:540px; text-align:center;">
+      <h3 id="undo-confirm-title" class="modal-title" style="font-size:24px;">Transaktion rückgängig machen?</h3>
+      <p id="undo-card-warning" class="undo-card-warning hidden">Die Kreditkarten Zahlung wird durch das Löschen der Buchung NICHT rückgängig gemacht. Wenn diese rückgängig gemacht werden soll, bitte die Geschäftsleitung informieren.</p>
       <p id="undo-confirm-summary" class="text-muted" style="font-size:17px; margin-bottom:24px;"></p>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
         <button id="undo-cancel-btn" type="button" class="btn btn-secondary" style="min-height:54px; padding:14px; font-size:17px;">Abbrechen</button>

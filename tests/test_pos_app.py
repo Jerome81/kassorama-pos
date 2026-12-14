@@ -1024,6 +1024,81 @@ class PosEndToEndTest(unittest.TestCase):
         self.assertIn("/api/pos/delete-parked-order", app_js)
         self.assertIn("payment_method: 'rechnung'", app_js)
 
+    def test_card_transaction_delete_warning_and_inline_qty_edit(self):
+        self.sync.sync_now(download_images_async=False)
+        self._login()
+
+        # 1. Verify credit card delete popup warning text and buttons in standalone UI
+        index_html = requests.get(f"{self.local_server.url}/").content.decode("utf-8")
+        app_js = requests.get(f"{self.local_server.url}/static/app.js").content.decode("utf-8")
+        styles_css = requests.get(f"{self.local_server.url}/static/styles.css").content.decode("utf-8")
+
+        expected_warning = (
+            "Die Kreditkarten Zahlung wird durch das Löschen der Buchung NICHT rückgängig gemacht. "
+            "Wenn diese rückgängig gemacht werden soll, bitte die Geschäftsleitung informieren."
+        )
+        self.assertIn(expected_warning, index_html)
+        self.assertIn(expected_warning, app_js)
+        self.assertIn('id="undo-card-warning"', index_html)
+        self.assertIn("Abbrechen", index_html)
+        self.assertIn("Transaktion löschen", app_js)
+        self.assertIn('data-payment-method="', app_js)
+        self.assertIn("String(paymentMethod || '').toLowerCase() === 'card'", app_js)
+
+        # 2. Verify inline quantity edit UI wiring
+        self.assertIn("data-qty-edit-id=", app_js)
+        self.assertIn("function startInlineQtyEdit(span)", app_js)
+        self.assertIn("qty-inline-input", app_js)
+        self.assertIn(".qty-inline-input {", styles_css)
+
+        # 3. Verify backend exact quantity update via /api/pos/update-item-qty
+        r_add = requests.post(f"{self.local_server.url}/api/pos/add-article", json={"article_id": 101})
+        self.assertEqual(r_add.status_code, 200)
+        item = r_add.json()["order"]["items"][0]
+        item_id = item["id"]
+        self.assertEqual(item["quantity"], 1)
+
+        # Set exact quantity to 6
+        r_set = requests.post(
+            f"{self.local_server.url}/api/pos/update-item-qty",
+            json={"item_id": item_id, "quantity": 6},
+        )
+        self.assertEqual(r_set.status_code, 200)
+        updated_item = r_set.json()["order"]["items"][0]
+        self.assertEqual(updated_item["quantity"], 6)
+        self.assertAlmostEqual(updated_item["gross_price"], 27.0, places=2)
+        self.assertAlmostEqual(updated_item["net_price"], 27.0, places=2)
+
+        # Invalid quantity returns 422 and preserves existing quantity
+        r_bad = requests.post(
+            f"{self.local_server.url}/api/pos/update-item-qty",
+            json={"item_id": item_id, "quantity": "-2"},
+        )
+        self.assertEqual(r_bad.status_code, 422)
+        self.assertEqual(self.db.get_current_order(1)["items"][0]["quantity"], 6)
+
+        # Setting quantity to 0 removes the item
+        r_zero = requests.post(
+            f"{self.local_server.url}/api/pos/update-item-qty",
+            json={"item_id": item_id, "quantity": 0},
+        )
+        self.assertEqual(r_zero.status_code, 200)
+        self.assertEqual(r_zero.json()["order"]["items"], [])
+
+        # Free-price item stays capped at quantity 1
+        r_free = requests.post(
+            f"{self.local_server.url}/api/pos/add-free-price",
+            json={"article_id": 104, "price": 15.0},
+        )
+        self.assertEqual(r_free.status_code, 200)
+        free_item_id = r_free.json()["order"]["items"][0]["id"]
+        r_free_qty = requests.post(
+            f"{self.local_server.url}/api/pos/update-item-qty",
+            json={"item_id": free_item_id, "quantity": 4},
+        )
+        self.assertEqual(r_free_qty.status_code, 200)
+        self.assertEqual(r_free_qty.json()["order"]["items"][0]["quantity"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

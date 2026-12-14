@@ -763,6 +763,34 @@ button:disabled {
   font-weight: 700;
 }
 
+.qty-editable {
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.qty-editable:hover {
+  background: #F3F4F6;
+  border-color: #D1D5DB;
+}
+
+.qty-inline-input {
+  width: 64px;
+  height: 42px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-main);
+  background: #FFFFFF;
+  border: 2px solid var(--brand-yellow);
+  border-radius: 8px;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 209, 0, 0.3);
+  padding: 0 6px;
+}
+
 .price-strike {
   font-size: 13px;
   color: #9CA3AF;
@@ -1666,6 +1694,17 @@ button:disabled {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 20px;
+}
+
+.undo-card-warning {
+  font-size: 17px;
+  line-height: 1.5;
+  color: #374151;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 24px;
 }
 
 .variants-grid {

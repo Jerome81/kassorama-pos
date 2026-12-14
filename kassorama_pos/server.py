@@ -405,8 +405,14 @@ def make_handler(ctx: PosAppContext):
 
                 if path == "/api/pos/update-item-qty":
                     item_id = int(body.get("item_id") or 0)
-                    change = int(body.get("change") or 0)
-                    order = ctx.db.update_item_quantity(reg_id, item_id, change)
+                    if "quantity" in body and body.get("quantity") is not None:
+                        raw_qty = str(body.get("quantity")).strip()
+                        if not raw_qty.isdigit():
+                            raise ValueError("Ungültige Menge")
+                        order = ctx.db.update_item_quantity(reg_id, item_id, quantity=int(raw_qty))
+                    else:
+                        change = int(body.get("change") or 0)
+                        order = ctx.db.update_item_quantity(reg_id, item_id, change=change)
                     self._send_json({"ok": True, "order": order})
                     return
 

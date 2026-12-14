@@ -555,7 +555,7 @@
               ? '<span class="qty-val text-muted">1</span>'
               : `<div class="qty-controls">
                    <button type="button" class="qty-btn" data-qty-id="${item.id}" data-change="-1">-</button>
-                   <span class="qty-val">${item.quantity}</span>
+                   <span class="qty-val qty-editable" data-qty-edit-id="${item.id}" data-qty-current="${item.quantity}" title="Klicken zum Bearbeiten der Menge">${item.quantity}</span>
                    <button type="button" class="qty-btn" data-qty-id="${item.id}" data-change="1">+</button>
                  </div>`;
 
@@ -600,6 +600,9 @@
           });
           await refreshPosState();
         });
+      });
+      tbody.querySelectorAll('[data-qty-edit-id]').forEach((span) => {
+        span.addEventListener('click', () => startInlineQtyEdit(span));
       });
       tbody.querySelectorAll('[data-remove-id]').forEach((btn) => {
         btn.addEventListener('click', async () => {
@@ -711,6 +714,79 @@
         card.addEventListener('click', () => handleArticleClick(Number(card.dataset.articleId)));
       });
     }
+  }
+
+  function startInlineQtyEdit(span) {
+    if (!span || span.dataset.editing === 'true') return;
+    const itemId = Number(span.dataset.qtyEditId);
+    const currentQty = parseInt(span.dataset.qtyCurrent, 10);
+    span.dataset.editing = 'true';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.pattern = '[0-9]*';
+    input.value = String(currentQty);
+    input.dataset.allowEnterSubmit = 'true';
+    input.setAttribute('aria-label', 'Menge');
+    input.className = 'qty-inline-input';
+
+    span.classList.add('hidden');
+    span.insertAdjacentElement('afterend', input);
+    input.focus();
+    input.select();
+
+    let done = false;
+    const restore = () => {
+      delete span.dataset.editing;
+      input.remove();
+      span.classList.remove('hidden');
+    };
+
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      restore();
+    };
+
+    const commit = async () => {
+      if (done) return;
+      done = true;
+      const raw = input.value.trim();
+      if (!/^\d+$/.test(raw)) {
+        restore();
+        return;
+      }
+      const newQty = parseInt(raw, 10);
+      if (newQty === currentQty) {
+        restore();
+        return;
+      }
+
+      input.disabled = true;
+      const res = await api('/api/pos/update-item-qty', {
+        method: 'POST',
+        body: { item_id: itemId, quantity: newQty },
+      });
+      if (!res.ok) {
+        showFlash(res.data?.error || 'Fehler beim Aktualisieren der Menge.', 'alert');
+      }
+      await refreshPosState();
+    };
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        commit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      }
+    });
+
+    input.addEventListener('blur', commit);
   }
 
   async function handleSearchSubmit(ev) {
@@ -1658,7 +1734,7 @@
                     <td style="text-align:center; white-space:nowrap; padding:10px;">
                       ${
                         r.can_delete
-                          ? `<button type="button" class="trash-btn tx-undo-btn" data-target-type="${escapeHtml(r.type)}" data-target-id="${r.id}" data-target-summary="${escapeHtml(r.display_type + ' (' + fmt(r.net_amount) + ' CHF)')}" title="Transaktion rückgängig machen">
+                          ? `<button type="button" class="trash-btn tx-undo-btn" data-target-type="${escapeHtml(r.type)}" data-target-id="${r.id}" data-payment-method="${escapeHtml(r.payment_method || '')}" data-target-summary="${escapeHtml(r.display_type + ' (' + fmt(r.net_amount) + ' CHF)')}" title="Transaktion rückgängig machen">
                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
                                  <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
                                </svg>
@@ -1705,7 +1781,12 @@
 
     host.querySelectorAll('.tx-undo-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        openUndoConfirmModal(btn.dataset.targetType, Number(btn.dataset.targetId), btn.dataset.targetSummary || '');
+        openUndoConfirmModal(
+          btn.dataset.targetType,
+          Number(btn.dataset.targetId),
+          btn.dataset.targetSummary || '',
+          btn.dataset.paymentMethod || ''
+        );
       });
     });
 
@@ -1751,13 +1832,38 @@
     });
   }
 
-  function openUndoConfirmModal(targetType, targetId, summary) {
+  function openUndoConfirmModal(targetType, targetId, summary, paymentMethod = '') {
     state.pendingUndoTarget = { targetType, targetId };
-    $('undo-confirm-summary').textContent = summary
-      ? `Möchten Sie "${summary}" wirklich rückgängig machen?`
-      : 'Möchten Sie diese Transaktion wirklich rückgängig machen?';
-    $('undo-confirm-btn').disabled = false;
-    $('undo-confirm-btn').textContent = 'Rückgängig machen';
+    const isCardOrder = targetType === 'order' && String(paymentMethod || '').toLowerCase() === 'card';
+    const titleEl = $('undo-confirm-title');
+    const warningEl = $('undo-card-warning');
+    const summaryEl = $('undo-confirm-summary');
+    const confirmBtn = $('undo-confirm-btn');
+
+    if (isCardOrder) {
+      if (titleEl) titleEl.textContent = 'Transaktion löschen?';
+      if (warningEl) {
+        warningEl.textContent =
+          'Die Kreditkarten Zahlung wird durch das Löschen der Buchung NICHT rückgängig gemacht. Wenn diese rückgängig gemacht werden soll, bitte die Geschäftsleitung informieren.';
+        warningEl.classList.remove('hidden');
+      }
+      if (summaryEl) {
+        summaryEl.textContent = '';
+        summaryEl.classList.add('hidden');
+      }
+      confirmBtn.textContent = 'Transaktion löschen';
+    } else {
+      if (titleEl) titleEl.textContent = 'Transaktion rückgängig machen?';
+      if (warningEl) warningEl.classList.add('hidden');
+      if (summaryEl) {
+        summaryEl.textContent = summary
+          ? `Möchten Sie "${summary}" wirklich rückgängig machen?`
+          : 'Möchten Sie diese Transaktion wirklich rückgängig machen?';
+        summaryEl.classList.remove('hidden');
+      }
+      confirmBtn.textContent = 'Rückgängig machen';
+    }
+    confirmBtn.disabled = false;
     $('modal-confirm-undo').classList.remove('hidden');
   }
 
@@ -1932,6 +2038,9 @@
     $('transactions-back-btn').addEventListener('click', openPosView);
     $('undo-cancel-btn').addEventListener('click', closeUndoConfirmModal);
     $('undo-confirm-btn').addEventListener('click', confirmUndoTransaction);
+    $('modal-confirm-undo').addEventListener('click', (e) => {
+      if (e.target === $('modal-confirm-undo')) closeUndoConfirmModal();
+    });
     $('delete-parked-cancel-btn').addEventListener('click', closeDeleteParkedConfirmModal);
     $('delete-parked-confirm-btn').addEventListener('click', confirmDeleteParkedOrder);
 
