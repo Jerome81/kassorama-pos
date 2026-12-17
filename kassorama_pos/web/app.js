@@ -1473,7 +1473,7 @@
     $('print-confirm-btn').textContent = 'Drucken';
     $('print-cancel-btn').disabled = false;
 
-    const durationSeconds = 10;
+    const durationSeconds = 60;
     let rem = durationSeconds;
     $('print-receipt-countdown').textContent = String(rem);
     const bar = $('print-receipt-progress');
